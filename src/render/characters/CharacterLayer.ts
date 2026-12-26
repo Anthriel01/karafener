@@ -120,6 +120,8 @@ export class CharacterLayer {
       enemy.view.dispose();
       this.enemies.delete(id);
     }
+    // The takedown is solved against the victim's bones, so it comes after every body has moved.
+    this.finishHero(view, frameMs);
     this.phantoms.update(view, alpha, frameMs);
     this.shades.update(view, this.hero.view, frameMs);
   }
@@ -220,9 +222,7 @@ export class CharacterLayer {
     const player = view.player;
     const { view: hero, motion } = this.hero;
     hero.root.position.set(lerp(player.prevPos.x, player.pos.x, alpha), player.height, lerp(player.prevPos.z, player.pos.z, alpha));
-    const lean = this.takedown.lean(player.action);
-    hero.root.position.x += Math.sin(player.facing) * lean;
-    hero.root.position.z += Math.cos(player.facing) * lean;
+    this.takedown.place(player.action, player.facing, hero.root);
     this.hero.motion.input.drawFraction = player.drawFraction;
 
     const preview = view.absorbPreview;
@@ -235,7 +235,13 @@ export class CharacterLayer {
 
     // The head leads: it looks where the aim already is while the body is still turning.
     motion.step(hero, player, this.shapeOf(player), alpha, frameMs, player.action ? 25 : 55, player.facing);
-    hero.root.rotation.y = motion.facing;
+    hero.root.rotation.y = motion.facing + this.takedown.turn(player.action);
+  }
+
+  /** The hero's blade, bow and lantern: read off the pose as it ends up on screen. */
+  private finishHero(view: WorldView, frameMs: number): void {
+    const player = view.player;
+    const { view: hero, motion } = this.hero;
     this.takedown.apply(motion.input.action);
     hero.trail(motion.input.action, motion.input.attackShape, player.hitstopMs > 0 ? 0 : frameMs);
 

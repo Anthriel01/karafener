@@ -15,17 +15,17 @@ import type { CharacterView } from './CharacterView';
 const SEAT_M = 0.8;
 export const TAKEDOWN_POSE = {
   /** Where the hero is drawn, from the victim: behind it and to its left, metres. */
-  back: 0.6,
-  side: 0.46,
+  back: 0.5,
+  side: 0.36,
   /** Turned in towards the victim, radians. */
-  yaw: -0.5,
+  yaw: -0.34,
   /** Hips down, model units; spine forward and away from the victim, radians. */
-  drop: 0.26,
-  bend: 0.16,
-  away: 0.5,
-  tilt: 0.3,
+  drop: 0.18,
+  bend: -0.1,
+  away: 0.83,
+  tilt: 0.6,
   /** The victim's back arched and head pulled back, radians. */
-  arch: 0.14,
+  arch: 0,
 };
 
 /** Grip to point of the dagger, model units. */
@@ -101,9 +101,10 @@ export class TakedownGrip {
 
   /** Draws the hero from where the sim stands it to its place beside the victim's back. */
   place(action: ActionView | null, facing: number, root: Object3D): void {
+    if (!action || action.id !== 'takedown') return;
     const w = this.weight(action);
-    if (w <= 0) return;
-    const ahead = (SEAT_M - TAKEDOWN_POSE.back) * w;
+    // Aside and down first, then in: closing straight up would put one head through the other.
+    const ahead = (SEAT_M - TAKEDOWN_POSE.back) * w * smooth(action.durations.windup * 0.35, action.durations.windup, action.elapsedMs);
     const side = TAKEDOWN_POSE.side * w;
     root.position.x += Math.sin(facing) * ahead + Math.cos(facing) * side;
     root.position.z += Math.cos(facing) * ahead - Math.sin(facing) * side;

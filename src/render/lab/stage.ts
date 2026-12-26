@@ -32,6 +32,8 @@ interface Actor {
 }
 
 const PAUSE_MS = 500;
+/** Where the sim seats a takedown victim, metres ahead. */
+const SEAT_M = 0.8;
 const BEAT_MS = 1600;
 
 export class Stage {
@@ -46,7 +48,8 @@ export class Stage {
   facing = 45;
   private grip: TakedownGrip | null = null;
   /** The guard stands in front of the hero to be taken down. */
-  private partner = false;
+  /** The character being taken down, when the hero is showing that. */
+  private partner: string | null = null;
   embers = 3;
   /** Camera elevation, degrees: the game looks down at 35; a low angle shows the footwork. */
   pitch = 35;
@@ -117,9 +120,9 @@ export class Stage {
   show(id: string, move?: string, zoom?: number): void {
     this.focus = id;
     this.zoom = zoom ?? (id === 'all' ? 8 : ['kandilci', 'canci', 'hayali', 'karakoncolos'].includes(id) ? 4.6 : 3.2);
-    this.partner = id === 'hero' && move === 'takedown';
+    this.partner = id === 'hero' && move?.startsWith('takedown') ? (move.split('-')[1] ?? 'guard') : null;
     for (const actor of this.actors) {
-      const partner = this.partner && actor.id === 'guard';
+      const partner = actor.id === this.partner;
       actor.view.root.visible = id === 'all' || actor.id === id || partner;
       const name = partner ? 'takedown-victim' : (move ?? 'idle');
       actor.move = (actor.view.root.visible ? MOVES[actor.id]![name] : undefined) ?? {};
@@ -143,6 +146,12 @@ export class Stage {
 
   step(dtMs: number): void {
     for (const actor of this.actors) this.drive(actor, dtMs);
+    const victim = this.actors.find((a) => a.id === this.partner);
+    const hero = this.actors[0];
+    if (victim && hero) {
+      this.grip?.begin(victim.view);
+      this.grip?.apply(hero.motion.input.action);
+    }
     const solo = this.actors.find((a) => a.id === this.focus);
     const look = solo ? solo.view.root.position : new THREE.Vector3();
     const halfH = this.zoom / 2;
@@ -191,11 +200,10 @@ export class Stage {
     const position = actor.view.root.position;
     position.set(actor.home.x + Math.sin(heading) * along, 0, actor.home.z + Math.cos(heading) * along);
     if (this.focus !== 'all') position.sub(actor.home);
-    const lean = actor.id === 'hero' ? (this.grip?.lean(active) ?? 0) : 0;
-    const ahead = this.partner && actor.id === 'guard' ? 0.8 : lean;
-    if (this.partner && actor.id === 'guard') position.set(0, 0, 0);
-    position.x += Math.sin(facing) * ahead;
-    position.z += Math.cos(facing) * ahead;
+    const felled = actor.id === this.partner;
+    if (felled) position.set(Math.sin(facing) * SEAT_M, 0, Math.cos(facing) * SEAT_M);
+    const grip = actor.id === 'hero' ? this.grip : null;
+    grip?.place(active, facing, actor.view.root);
 
     const body: BodyView = {
       id: 1,
@@ -228,12 +236,7 @@ export class Stage {
       staff.update(stance, view.stride.moving, view.stride.phase, dtMs);
     }
     actor.motion.step(view, body, action?.shape ?? null, 1, dtMs, 60, null);
-    view.root.rotation.y = actor.motion.facing + (this.partner && actor.id === 'guard' ? takedownTwist(actor.elapsed) : 0);
-    if (actor.id === 'hero') {
-      const victim = this.actors[1];
-      if (this.partner && victim) this.grip?.begin(victim.view);
-      this.grip?.apply(actor.motion.input.action);
-    }
+    view.root.rotation.y = actor.motion.facing + (felled ? takedownTwist(actor.elapsed) : 0) + (grip?.turn(active) ?? 0);
     view.trail(actor.motion.input.action, actor.motion.input.attackShape, dtMs);
     actor.motion.coilScale = actor.id === 'hero' ? 0.4 : actor.id === 'kandilci' ? 0.9 : 1;
     if (actor.id === 'golge' || actor.id === 'calinmis-golge') view.materials.flash.value = actor.motion.flash;

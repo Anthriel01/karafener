@@ -40,6 +40,8 @@ const common = (patrol: number, chase: number): Record<string, Move> => ({
   death: { dead: true },
 });
 
+const victim: Move = { action: verb('takedown-victim', 130), dead: true };
+
 export const MOVES: Record<string, Record<string, Move>> = {
   hero: {
     idle: {},
@@ -53,6 +55,8 @@ export const MOVES: Record<string, Record<string, Move>> = {
     'dagger-2': { action: timing('dagger-2') },
     'dagger-3': { action: timing('dagger-3') },
     takedown: { action: timing('takedown') },
+    'takedown-zirhli': { action: timing('takedown') },
+    'takedown-cirak': { action: timing('takedown') },
     draw: { draw: true },
     drawWalk: { draw: true, speed: 1.9 },
     dash: { action: { id: 'dash', windup: 200, active: 0, recover: 0 }, speed: 12 },
@@ -109,8 +113,8 @@ export const MOVES: Record<string, Record<string, Move>> = {
     death: { dead: true },
   },
   fenerci: { ...common(1.3, 3.4), 'weak-strike': attack('weak-strike'), relight: { action: verb('relight', 2000) } },
-  zirhli: { ...common(1.1, 3), 'heavy-chop': attack('heavy-chop') },
-  cirak: { ...common(1.3, 3.4), ring: { action: verb('ring', 2000) }, 'weak-strike': attack('weak-strike') },
+  zirhli: { ...common(1.1, 3), 'heavy-chop': attack('heavy-chop'), 'takedown-victim': victim },
+  cirak: { ...common(1.3, 3.4), 'takedown-victim': victim, ring: { action: verb('ring', 2000) }, 'weak-strike': attack('weak-strike') },
   golge: { ...common(1.2, 3.2), 'guard-strike': attack('guard-strike') },
   karakoncolos: { idle: {}, walk: { speed: 1.2 }, run: { speed: 2.4 }, swipe: { action: { id: 'swipe', ...BEAST_SWIPE } } },
   canci: {
