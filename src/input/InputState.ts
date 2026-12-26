@@ -15,6 +15,9 @@ export const BOUND_CODES: ReadonlySet<string> = new Set([
   'Space', 'Escape', MOUSE_LEFT, MOUSE_RIGHT,
 ]);
 
+/** Keys that mean something for as long as they are down. */
+const HELD_CODES: ReadonlySet<string> = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight']);
+
 export class InputState {
   private readonly down = new Set<string>();
   private readonly pressed = new Set<string>();
@@ -34,6 +37,11 @@ export class InputState {
     this.pressed.add(code);
     if (code === 'KeyC' || (this.shiftToggles && code.startsWith('Shift'))) this.sneakToggle = !this.sneakToggle;
     if (code === 'Escape') this.pauseRequested = true;
+  }
+
+  /** A repeat of a key that is still down: held again, but not pressed again. */
+  hold(code: string): void {
+    if (HELD_CODES.has(code)) this.down.add(code);
   }
 
   release(code: string): void {

@@ -1,5 +1,6 @@
 /** At most `maxAttackers` enemies attack; the others wait their turn (DESIGN §3). */
 import { distance } from '../../core/math';
+import { sensesKey } from '../contracts/senses';
 import type { ActorState } from '../contracts/state';
 import type { SimWorld } from '../contracts/world';
 import { brainOf, squadKey } from './state';
@@ -7,6 +8,8 @@ import { brainOf, squadKey } from './state';
 const fights = (a: ActorState): boolean => a.alive && !a.isBoss && a.awareness === 'alerted' && a.def.attacks.length > 0;
 
 const isStriking = (a: ActorState): boolean => !!a.action && a.def.attacks.includes(a.action.id);
+
+const sees = (a: ActorState): boolean => a.state.get(sensesKey).sees;
 
 export function assignTokens(world: SimWorld): void {
   const squad = world.state.get(squadKey);
@@ -34,9 +37,20 @@ export function assignTokens(world: SimWorld): void {
   const player = world.player.pos;
   const waiting = fighters
     .filter((a) => !squad.tokens.has(a.id) && (squad.restUntil.get(a.id) ?? 0) <= world.tick)
-    .sort((a, b) => distance(a.pos, a.lastKnown ?? player) - distance(b.pos, b.lastKnown ?? player) || a.id - b.id);
+    .sort(
+      (a, b) =>
+        Number(sees(b)) - Number(sees(a)) ||
+        distance(a.pos, a.lastKnown ?? player) - distance(b.pos, b.lastKnown ?? player) ||
+        a.id - b.id,
+    );
+  // A guard who can see the player takes the turn of one who cannot and is not swinging.
+  const blind = fighters.filter((a) => squad.tokens.has(a.id) && !sees(a) && !isStriking(a));
   for (const actor of waiting) {
-    if (squad.tokens.size >= max) break;
+    if (squad.tokens.size >= max) {
+      const loser = sees(actor) ? blind.pop() : undefined;
+      if (!loser) break;
+      squad.tokens.delete(loser.id);
+    }
     squad.tokens.add(actor.id);
   }
 }

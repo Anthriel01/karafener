@@ -38,7 +38,8 @@ export function segmentRectEntry(a: Readonly<Vec2>, b: Readonly<Vec2>, r: Readon
     if (t0 > t1) [t0, t1] = [t1, t0];
     tMin = Math.max(tMin, t0);
     tMax = Math.min(tMax, t1);
-    if (tMin > tMax) return null;
+    // Merely touching an edge (a segment starting on a wall face and leaving it) is a miss.
+    if (tMin >= tMax - 1e-9) return null;
   }
   return tMin;
 }

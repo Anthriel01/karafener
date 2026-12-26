@@ -88,7 +88,7 @@ describe('arrows', () => {
     rig.player.embers = 1;
     rig.run(60, { shoot: true });
     rig.run(30);
-    expect(rig.of('hit')[0]?.damage).toBeCloseTo(36);
+    expect(rig.of('hit')[0]?.damage).toBeCloseTo(7.2);
   });
 });
 
@@ -190,7 +190,7 @@ describe('losing the player', () => {
     rig.actor().awareness = 'alerted';
     rig.actor().lastKnown = { x: PLAYER_START.x, z: 15 };
     const blind = () => rig.of('attack:started').filter((e) => e.attackId === 'kandilci-blind');
-    rig.run(ticks(b.loseSightMs) - 1);
+    rig.run(ticks(b.loseSightMs));
     expect(rig.of('boss:mechanic').filter((e) => e.mechanicId === 'lose-sight-flail' && e.stage === 'start')).toHaveLength(1);
     expect(blind()).toHaveLength(0);
     rig.run(240);

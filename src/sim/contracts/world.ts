@@ -45,6 +45,8 @@ export interface SimWorld extends WorldView {
   /** Written by perception. */
   detection: DetectionView | null;
 
+  /** The last id handed out: it decides the ids still to come. */
+  readonly issuedIds: EntityId;
   nextId(): EntityId;
   emit<K extends keyof SimEventMap>(type: K, payload: SimEventMap[K]): void;
   actor(id: EntityId): ActorState | undefined;

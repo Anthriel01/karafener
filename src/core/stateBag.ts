@@ -13,6 +13,13 @@ export const defineStateKey = <T>(id: string, create: () => T): StateKey<T> => (
 export class StateBag {
   private readonly values = new Map<StateKey<unknown>, unknown>();
 
+  /** Everything stored so far in key id order, for digests of the state. */
+  entries(): { key: StateKey<unknown>; value: unknown }[] {
+    return [...this.values]
+      .map(([key, value]) => ({ key, value }))
+      .sort((a, b) => (a.key.id < b.key.id ? -1 : a.key.id > b.key.id ? 1 : 0));
+  }
+
   /** Returns the value for `key`, creating it on first access. */
   get<T>(key: StateKey<T>): T {
     let value = this.values.get(key);

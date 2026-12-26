@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { content } from '../src/content';
-import { createProfile, createSimulation, emptyCommand, PLAYER_ID } from '../src/sim';
+import { createProfile, createSimulation, emptyCommand, PLAYER_ID, type PlayerCommand } from '../src/sim';
 import type { SimWorld } from '../src/sim/contracts/world';
-import { createRig, guardAhead, type RigOptions } from './helpers/rig';
+import { createRig, guardAhead } from './helpers/rig';
 import { EAST, guardAt, level as aiLevel, setup as aiSetup, SOUTH, WEST } from './aiFixtures';
 
 /** One part-drawn shot straight ahead, then long enough for it to arrive. */
@@ -38,7 +38,7 @@ describe('a bolt that hits a body is spent', () => {
     const world = sim.view as SimWorld;
     const boss = world.actors[0]!;
     world.player.embers = 1;
-    const hold = (ticks: number, patch: Parameters<typeof emptyCommand> extends [] ? object : never) => {
+    const hold = (ticks: number, patch: Partial<PlayerCommand>) => {
       for (let t = 0; t < ticks; t++) {
         boss.pos = { x: 10, z: 9 };
         sim.step({ ...emptyCommand(), aim: boss.pos, ...patch });
@@ -153,9 +153,11 @@ describe('Kandilci bookkeeping', () => {
 
 describe('Ember Breaker', () => {
   const combo = (def: string) => {
-    const options: RigOptions = { level: { spawns: [guardAhead(1.2, 'b', def)] }, profile: { upgrades: ['koz-soken'] } };
-    const rig = createRig(options);
+    const rig = createRig({ level: { spawns: [guardAhead(1.2, 'b', def)] } });
+    content.upgrades.get('koz-soken').apply(rig.player.stats);
     rig.actor().hp = 500;
+    // Aware, so the first blow is a dagger and not a takedown.
+    rig.actor().awareness = 'alerted';
     let staggered = false;
     for (let t = 0; t < 120; t++) {
       rig.step({ attack: t % 12 === 0, aim: rig.actor().pos });

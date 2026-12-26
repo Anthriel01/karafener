@@ -18,5 +18,5 @@ export const brainKey = defineStateKey('boss', () => ({
   usedAtMs: new Map<string, number>(),
   nextAttackMs: 0,
   wasBusy: false,
-  path: { points: [] as { x: number; z: number }[], repathMs: 0 },
+  path: { points: [] as { x: number; z: number }[], repathMs: 0, goal: null as { x: number; z: number } | null },
 }));

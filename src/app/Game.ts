@@ -20,6 +20,7 @@ import type { RoomSealsModel, ScreenModel, Settings, SpeechBubble, Ui, UiCallbac
 import { createBarkDirector } from './barks';
 import { DEATH, deathStage } from './deathMoment';
 import { createProjector } from './projector';
+import { roomSeed } from './seed';
 import { loadSave, newRunSave, SAVE_KEY, writeSave, type SaveData, type SaveStorage } from './save';
 import { createScreenMachine, type ScreenState } from './screenMachine';
 import { createTelemetry, type TelemetryStore } from './telemetry';
@@ -46,7 +47,10 @@ export interface GameDeps {
   ui: Ui;
   input: InputSource;
   storage: () => SaveStorage;
+  /** Dice for the room behind the title, and for runs when `newSeed` is not given. */
   seed: number;
+  /** A fresh seed for each new game. */
+  newSeed?(): number;
   startLevelId: string;
   /** Hands a text file to the player. */
   download(fileName: string, text: string): void;
@@ -121,7 +125,7 @@ export class Game implements UiCallbacks {
 
   onNewGame(): void {
     if (this.screens.current !== 'title') return;
-    this.save.run = newRunSave(this.deps.startLevelId);
+    this.save.run = newRunSave(this.deps.startLevelId, this.deps.newSeed?.() ?? this.deps.seed);
     writeSave(this.deps.storage, this.save);
     // The first room is built behind the opening, so it is ready when the pictures end.
     this.newRun(this.deps.startLevelId);
@@ -401,7 +405,7 @@ export class Game implements UiCallbacks {
       this.screens.go('ending');
       return;
     }
-    this.newRun(to);
+    this.newRun(to, true);
     this.persist();
     this.announce();
   }
@@ -502,8 +506,14 @@ export class Game implements UiCallbacks {
     }
   }
 
-  private newRun(levelId: string): void {
+  /** `walkedIn` keeps what the player toggled: a door is not a new start. */
+  private newRun(levelId: string, walkedIn = false): void {
     this.levelId = levelId;
+    const run = this.save.run;
+    if (run) {
+      run.attempts[levelId] = (run.attempts[levelId] ?? 0) + 1;
+      writeSave(this.deps.storage, this.save);
+    }
     this.sim = this.createSim();
     this.alpha = 0;
     this.pendingExit = null;
@@ -511,15 +521,17 @@ export class Game implements UiCallbacks {
     this.barks.reset();
     this.loop.reset();
     this.deps.renderer.reset();
-    this.deps.input.reset();
-    // reset() forgets held keys; re-arm when already playing (level change).
+    if (!walkedIn) this.deps.input.reset();
+    // Forgets held keys; re-arm when already playing (level change).
     this.deps.input.setEnabled(this.screens.current === 'playing');
   }
 
   private createSim(): Simulation {
-    const { content, seed } = this.deps;
-    const profile = this.save.run?.profile ?? createProfile();
+    const { content } = this.deps;
+    const run = this.save.run;
+    const profile = run?.profile ?? createProfile();
     this.bossMark = profile.bossBest[this.levelId] ?? null;
+    const seed = run ? roomSeed(run.seed || this.deps.seed, this.levelId, run.attempts[this.levelId] ?? 0) : this.deps.seed;
     return createSimulation({ level: content.levels.get(this.levelId), seed, profile, content });
   }
 

@@ -45,7 +45,9 @@ export function createInput(options: InputOptions): InputSource {
       }
       if (!enabled) return;
       e.preventDefault();
-      if (!e.repeat) state.press(e.code);
+      // Menus and room changes forget held keys; the repeats of a key still down bring it back.
+      if (e.repeat) state.hold(e.code);
+      else state.press(e.code);
     },
     listen,
   );

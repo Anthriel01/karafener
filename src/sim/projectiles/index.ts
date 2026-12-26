@@ -19,6 +19,8 @@ interface Payload {
   poolId: EntityId | null;
 }
 
+const WALL_SKIN_M = 0.001;
+
 const projectilesKey = defineStateKey('projectiles', () => ({
   payloads: new Map<EntityId, Payload>(),
   /** Pools burning on a body it hit. */
@@ -115,7 +117,7 @@ function land(
   if (body) {
     if (poolId !== null) {
       world.state.get(projectilesKey).riding.push({ poolId, actorId: body.id });
-      burnSpent(world, poolId, body);
+      burnSpent(world, poolId);
     }
     return false;
   }
@@ -128,11 +130,10 @@ function land(
 }
 
 /**
- * An ember buried in a boss is spent: its light can still be put out, but gives nothing back.
- * Otherwise arrows refill themselves from range and finish the fight alone.
+ * A bolt buried in a body is spent: its light shines on but cannot be swallowed back.
+ * Otherwise arrows refill themselves from range and finish a fight alone.
  */
-function burnSpent(world: SimWorld, poolId: EntityId, body: ActorState | PlayerState): void {
-  if (!('isBoss' in body) || !body.isBoss) return;
+function burnSpent(world: SimWorld, poolId: EntityId): void {
   const pool = world.lightPools.find((p) => p.id === poolId);
   if (pool) pool.embers = 0;
 }
@@ -163,7 +164,8 @@ function fly(world: SimWorld, projectile: ProjectileState, payload: Payload, dtM
   }
   const contact = bodyContact(from, to, def.radius, targets);
   const hit = contact && (wall === null || contact.t <= wall) ? contact : null;
-  const t = hit ? hit.t : (wall ?? 1);
+  // Come to rest just short of a wall, so sight and sound from the impact are not lost inside it.
+  const t = hit ? hit.t : wall === null ? 1 : Math.max(0, wall - WALL_SKIN_M / stepM);
   projectile.pos = lerpVec(from, to, t);
   projectile.travelledM += stepM * t;
   if (!hit && wall === null && projectile.travelledM < payload.range - 1e-6) return true;

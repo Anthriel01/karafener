@@ -1,27 +1,56 @@
-/** FNV-1a digest of the gameplay state, for determinism and replay tests. */
+/**
+ * FNV-1a digest of the gameplay state, for determinism and replay tests. It walks everything that can
+ * steer a later tick, the modules' private state included, so nothing has to be listed by hand.
+ */
+import { StateBag } from '../../core/stateBag';
 import type { SimWorld } from '../contracts/world';
 
-export function hashWorld(world: SimWorld): string {
-  const parts: (string | number | boolean)[] = [world.tick, world.rng.state()];
-  const num = (...values: number[]) => {
-    for (const v of values) parts.push(Math.round(v * 1e4));
-  };
-  const p = world.player;
-  num(p.pos.x, p.pos.z, p.facing, p.hp, p.embers, p.stamina, p.mendCharges, p.xp, p.level);
-  parts.push(p.alive, p.sneaking, p.band, p.action?.id ?? '-', p.upgrades.join(','));
-  for (const a of world.actors) {
-    num(a.id, a.pos.x, a.pos.z, a.facing, a.hp, a.suspicion, a.phase);
-    parts.push(a.alive, a.awareness, a.action?.id ?? '-');
+/** Writes `value` as text. Numbers are rounded, object keys sorted, content definitions named by id. */
+function write(value: unknown, out: string[], open: Set<object>): void {
+  if (typeof value === 'number') return void out.push(`${Math.round(value * 1e4)},`);
+  if (typeof value !== 'object' || value === null) return void out.push(`${String(value)},`);
+  if (open.has(value)) return void out.push('^,');
+  open.add(value);
+  out.push('[');
+  if (value instanceof StateBag) {
+    for (const { key, value: held } of value.entries()) {
+      const now: string[] = [];
+      const fresh: string[] = [];
+      write(held, now, open);
+      write(key.create(), fresh, open);
+      // State that was only ever read is the same as state that was never touched.
+      if (now.join('') !== fresh.join('')) out.push(key.id, ':', ...now);
+    }
+  } else if (value instanceof Map || value instanceof Set || Array.isArray(value)) {
+    for (const item of value) write(item, out, open);
+  } else {
+    for (const name of Object.keys(value).sort()) {
+      const field = (value as Record<string, unknown>)[name];
+      if (field === undefined || typeof field === 'function') continue;
+      out.push(name, ':');
+      write(name === 'def' ? (field as { id: string }).id : field, out, open);
+    }
   }
-  for (const l of world.lamps) parts.push(l.id, l.lit, l.wicks, Math.round(l.relightProgress * 1e4));
-  for (const q of world.projectiles) num(q.id, q.pos.x, q.pos.z);
-  for (const s of world.lightPools) num(s.id, s.pos.x, s.pos.z, s.ttlMs);
-  for (const e of world.echoes) parts.push(e.id);
+  out.push(']');
+  open.delete(value);
+}
+
+export function hashWorld(world: SimWorld): string {
+  const parts: string[] = [];
+  const { tick, player, actors, lamps, projectiles, lightPools, echoes, state, absorbPreview, detection } = world;
+  write(
+    [tick, world.rng.state(), world.issuedIds, player, actors, lamps, projectiles, lightPools, echoes, state],
+    parts,
+    new Set(),
+  );
+  write([absorbPreview, detection], parts, new Set());
 
   let h = 0x811c9dc5;
-  for (const ch of parts.join('|')) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 0x01000193);
-  }
+  const mix = (code: number) => {
+    h = Math.imul(h ^ code, 0x01000193);
+  };
+  const text = parts.join('');
+  for (let i = 0; i < text.length; i++) mix(text.charCodeAt(i));
+  for (const value of world.light.intensity) mix(Math.round(value * 1e4));
   return (h >>> 0).toString(16).padStart(8, '0');
 }

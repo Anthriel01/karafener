@@ -23,3 +23,16 @@ export function spatialise(
   const right = dx * Math.cos(yaw) - dz * Math.sin(yaw);
   return { gain, pan: Math.max(-PAN_MAX, Math.min(PAN_MAX, right / PAN_M)) };
 }
+
+/** How loud the relighting fire is: the nearest lamp being worked on decides. */
+export function fireLevel(
+  lamps: readonly { pos: Readonly<Vec2>; relightProgress: number }[],
+  listener: Readonly<Vec2>,
+  cameraYawDeg: number,
+): number {
+  let level = 0;
+  for (const lamp of lamps) {
+    if (lamp.relightProgress > 0) level = Math.max(level, spatialise(lamp.pos, listener, cameraYawDeg).gain);
+  }
+  return level;
+}

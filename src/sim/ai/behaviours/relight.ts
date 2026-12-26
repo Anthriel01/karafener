@@ -130,7 +130,11 @@ const relight: Behaviour = {
   },
   exit(ctx) {
     abandon(ctx);
-    ctx.self.state.get(key).noticeMs = 0;
+    const state = ctx.self.state.get(key);
+    state.noticeMs = 0;
+    // The next job picks its own stand, even at the same lamp.
+    state.lampId = '';
+    state.stand = null;
   },
 };
 

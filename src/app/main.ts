@@ -16,7 +16,8 @@ if (!canvas || !uiRoot) throw new Error('index.html is missing #game or #ui');
 const query = new URLSearchParams(window.location.search);
 const asked = query.get('level');
 const startLevelId = asked && content.levels.has(asked) ? asked : content.startLevelId;
-const seed = Number(query.get('seed') ?? 1) || 1;
+const askedSeed = Number(query.get('seed')) || 0;
+const seed = askedSeed || 1;
 
 const renderer = createRenderer(canvas, content);
 const audio = createAudio({
@@ -59,6 +60,7 @@ const game: Game = new Game({
   input,
   storage: () => window.localStorage,
   seed,
+  newSeed: () => askedSeed || crypto.getRandomValues(new Uint32Array(1))[0] || 1,
   startLevelId,
   preferCalm: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   locale: localeFor(navigator.language),

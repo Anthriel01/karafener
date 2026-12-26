@@ -26,11 +26,15 @@ function enterPhase(ctx: BossContext, phase: number): void {
   const { world, self } = ctx;
   brain.phase = phase;
   for (const ref of before.filter((old) => !after.some((r) => r.id === old.id))) {
-    mechanics.get(ref.id).exit?.(ctx, ref.cfg);
-    world.emit('boss:mechanic', { actorId: self.id, mechanicId: ref.id, stage: 'end' });
+    const { enter, exit } = mechanics.get(ref.id);
+    exit?.(ctx, ref.cfg);
+    if (enter) world.emit('boss:mechanic', { actorId: self.id, mechanicId: ref.id, stage: 'end' });
   }
   for (const ref of after.filter((r) => !before.some((old) => old.id === r.id))) {
-    mechanics.get(ref.id).enter?.(ctx, ref.cfg);
+    // Conditional mechanics (no `enter`) announce themselves when their effect really starts.
+    const mechanic = mechanics.get(ref.id);
+    if (!mechanic.enter) continue;
+    mechanic.enter(ctx, ref.cfg);
     world.emit('boss:mechanic', { actorId: self.id, mechanicId: ref.id, stage: 'start' });
   }
 }

@@ -43,9 +43,10 @@ const flail: BossMechanic<FlailCfg> = {
     const { self, world, def, dtMs } = ctx;
     const brain = self.state.get(brainKey);
     const state = self.state.get(key);
-    const sees = self.state.get(sensesKey).sees;
-    state.unseenMs = !sees && world.player.band === 0 ? state.unseenMs + dtMs : 0;
-    if (sees) return reacquire(ctx, cfg);
+    const { sees, msSinceSeen } = self.state.get(sensesKey);
+    // A blow tells it where you are (it resets `msSinceSeen`): nobody is lost while stabbing it.
+    state.unseenMs = !sees && world.player.band === 0 ? Math.min(state.unseenMs + dtMs, msSinceSeen) : 0;
+    if (sees || msSinceSeen < cfg.loseSightMs) return reacquire(ctx, cfg);
 
     if (!brain.lost) {
       if (!brain.engaged || state.unseenMs < cfg.loseSightMs - 1e-6) return;

@@ -6,6 +6,8 @@ import { brainKey } from './state';
 
 const REPATH_MS = 300;
 const WAYPOINT_M = 0.3;
+/** A goal that jumps further than this is a new errand. */
+const REGOAL_M = 0.5;
 
 export function halt(ctx: AiContext, towards?: Readonly<Vec2>): void {
   ctx.self.intent.move = { x: 0, z: 0 };
@@ -21,7 +23,9 @@ export function walkTo(ctx: AiContext, goal: Readonly<Vec2>, reach: number, spee
   }
   const { path } = self.state.get(brainKey);
   path.repathMs -= dtMs;
-  if (path.repathMs <= 0 || path.points.length === 0) {
+  const moved = !path.goal || distance(path.goal, goal) > REGOAL_M;
+  if (moved || path.repathMs <= 0 || path.points.length === 0) {
+    path.goal = { x: goal.x, z: goal.z };
     path.points = world.services.nav.findPath(self.pos, goal, self.radius) ?? [{ x: goal.x, z: goal.z }];
     path.repathMs = REPATH_MS;
   }

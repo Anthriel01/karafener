@@ -26,7 +26,8 @@ function candidates(world: SimWorld): Candidate[] {
   }
   for (const pool of world.lightPools) {
     // Arrow light and thrown lanterns; burning oil and soot are not lanterns.
-    if (pool.source === 'arrow' || pool.source === 'handlamp') {
+    // A bolt spent in a body holds no ember and cannot be taken.
+    if ((pool.source === 'arrow' || pool.source === 'handlamp') && pool.embers !== 0) {
       out.push({ kind: 'pool', id: `pool:${pool.id}`, pos: pool.pos, embers: pool.embers ?? 1 });
     }
   }

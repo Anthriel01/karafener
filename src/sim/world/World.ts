@@ -71,6 +71,10 @@ export class World implements SimWorld {
     return this.services.light.field;
   }
 
+  get issuedIds(): EntityId {
+    return this.lastId;
+  }
+
   nextId(): EntityId {
     return ++this.lastId;
   }

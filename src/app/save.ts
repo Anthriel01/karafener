@@ -26,6 +26,10 @@ export interface RunSave {
   stats: RunStats;
   /** Bosses whose card has been shown. */
   met: string[];
+  /** The run's dice; 0 in saves from before runs had their own. */
+  seed: number;
+  /** Times each room has been entered, by level id. */
+  attempts: Record<string, number>;
 }
 
 export interface SaveData {
@@ -51,11 +55,13 @@ export const defaultSettings = (language: Locale = 'tr'): Settings => ({
 
 export const newStats = (): RunStats => ({ playMs: 0, deaths: 0, lampsSnuffed: 0, takedowns: 0, alarms: 0 });
 
-export const newRunSave = (levelId: string): RunSave => ({
+export const newRunSave = (levelId: string, seed = 0): RunSave => ({
   levelId,
   profile: createProfile(),
   stats: newStats(),
   met: [],
+  seed,
+  attempts: {},
 });
 
 export const newSave = (language?: Locale): SaveData => ({
@@ -160,6 +166,9 @@ const withNewFields = (profile: Record<string, unknown>) => ({
   ...profile,
 });
 
+const parseAttempts = (value: unknown): Record<string, number> =>
+  isObject(value) ? Object.fromEntries(Object.entries(value).map(([level, n]) => [level, count(n, 0, 1e6)])) : {};
+
 interface Read {
   data: SaveData;
   /** Something had to be repaired or dropped. */
@@ -172,7 +181,14 @@ function parseRun(value: unknown): { run: RunSave | null; damaged: boolean } {
   const profile = parseProfile(value.profile);
   // An empty level id means "start level"; the app resolves unknown ids.
   const levelId = typeof value.levelId === 'string' ? value.levelId : (profile.checkpoint?.levelId ?? '');
-  const run = { levelId, profile, stats: parseStats(value.stats), met: strings(value.met) };
+  const run = {
+    levelId,
+    profile,
+    stats: parseStats(value.stats),
+    met: strings(value.met),
+    seed: count(value.seed, 0, 0xffffffff),
+    attempts: parseAttempts(value.attempts),
+  };
   return { run, damaged: levelId !== value.levelId || !same(withNewFields(value.profile), profile) };
 }
 

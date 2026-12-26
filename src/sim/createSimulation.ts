@@ -7,6 +7,7 @@ import { createAbilitySystem } from './abilities';
 import { createAiSystem, createAlertService } from './ai';
 import { createBossSystem } from './bosses';
 import { createCombatSystem } from './combat';
+import { emptyCommand } from './contracts/input';
 import type { SimServices } from './contracts/services';
 import type { Simulation, SimulationOptions } from './contracts/simulation';
 import type { System } from './contracts/system';
@@ -49,7 +50,8 @@ export function createSimulation(options: SimulationOptions): Simulation {
   const world = new World(options, services);
   const systems = createSystems();
   for (const system of systems) system.init?.(world);
-  services.light.refresh(world);
+  // Bodies stand in their light before the first tick, too.
+  createLightSystem().update(world, emptyCommand(), 0);
 
   return {
     view: world,

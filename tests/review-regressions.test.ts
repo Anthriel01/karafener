@@ -3,15 +3,22 @@
  * findings 01, 04, 05, 10 and 13 are covered elsewhere.
  */
 import { describe, expect, it } from 'vitest';
+import { roomSeed } from '../src/app/seed';
 import { loadSave, readSave, SAVE_KEY } from '../src/app/save';
 import { createTelemetry, TELEMETRY_KEY } from '../src/app/telemetry';
+import { fireLevel } from '../src/audio/spatial';
 import { content } from '../src/content';
+import { createInput } from '../src/input';
+import { combatKey } from '../src/sim/combat/state';
+import { sensesKey } from '../src/sim/contracts/senses';
 import { emptyCommand } from '../src/sim/contracts/input';
-import { TICK_MS } from '../src/sim/contracts/types';
+import { PLAYER_ID, TICK_MS, TICK_RATE } from '../src/sim/contracts/types';
 import type { SimWorld } from '../src/sim/contracts/world';
 import { createProfile } from '../src/sim/progression';
 import { createSimulation } from '../src/sim';
+import { EAST, guardAt, lampAt, level as aiLevel, setup, SOUTH, WEST } from './aiFixtures';
 import { makeGame, memory } from './helpers/game';
+import { fixtureLevel, guardAhead } from './helpers/rig';
 
 const saveText = (profile: unknown, run: Record<string, unknown> = {}) =>
   JSON.stringify({ version: 2, settings: {}, run: { levelId: 'gumruk-sokak', profile, stats: {}, ...run } });
@@ -112,5 +119,224 @@ describe('CARBON-03: leaving on the upgrade screen does not lose the run', () =>
     sim.step(emptyCommand());
     expect(sim.drainEvents().some((e) => e.type === 'room:exit')).toBe(true);
     expect(sim.snapshotProfile().completed).toBe(false);
+  });
+});
+
+describe('CARBON-06: attack turns go to guards who can see', () => {
+  it('does not let blind guards at stale traces starve the two in front of the player', () => {
+    const sim = setup(
+      aiLevel({
+        size: { w: 40, d: 30 },
+        playerStart: { pos: { x: 10, z: 10 }, facing: EAST },
+        lamps: [lampAt('l1', 10, 10)],
+        spawns: [
+          guardAt('blind1', 35, 25, SOUTH),
+          guardAt('blind2', 37, 25, SOUTH),
+          guardAt('close1', 11.4, 10, WEST),
+          guardAt('close2', 10, 11.4, Math.PI),
+        ],
+      }),
+    );
+    const [blind1, blind2, close1, close2] = sim.world.actors;
+    for (const b of [blind1!, blind2!]) {
+      b.awareness = 'alerted';
+      b.lastKnown = { ...b.pos };
+      b.state.get(sensesKey).msSinceSeen = 0;
+    }
+    for (const c of [close1!, close2!]) {
+      c.awareness = 'alerted';
+      c.lastKnown = { ...sim.world.player.pos };
+      c.state.get(sensesKey).sees = true;
+    }
+    for (let t = 0; t < Math.round(3.5 * TICK_RATE); t++) {
+      sim.world.player.hp = sim.world.player.maxHp;
+      sim.step();
+    }
+    expect(sim.of('attack:started').length).toBeGreaterThan(0);
+  });
+});
+
+describe('CARBON-07: the state hash sees everything that steers later ticks', () => {
+  const twins = () => {
+    const level = fixtureLevel({ spawns: [guardAhead(1.2, 'b', 'kandilci')] });
+    const make = () => createSimulation({ level, seed: 1, profile: createProfile(), content });
+    return [make(), make()] as const;
+  };
+
+  it.each([
+    ['armed exposure', (w: SimWorld) => void (w.actors[0]!.state.get(combatKey).exposure = { multiplier: 2, gapMs: 5000 })],
+    ['invulnerability', (w: SimWorld) => void (w.player.invulnerableMs = 90)],
+    ['an open card offer', (w: SimWorld) => void (w.player.pendingUpgradeChoices = ['uzun-kol'])],
+    ['last known place', (w: SimWorld) => void (w.actors[0]!.lastKnown = { x: 1, z: 2 })],
+    ['the startle count', (w: SimWorld) => void (w.actors[0]!.state.get(sensesKey).startles = 2)],
+    ['a light value', (w: SimWorld) => void (w.light.intensity[5] = 0.5)],
+  ])('%s', (_name, change) => {
+    const [a, b] = twins();
+    expect(a.stateHash()).toBe(b.stateHash());
+    change(b.view as SimWorld);
+    expect(a.stateHash()).not.toBe(b.stateHash());
+  });
+
+  it('does not change because somebody only looked', () => {
+    const [a, b] = twins();
+    a.step(emptyCommand());
+    b.step(emptyCommand());
+    b.roomSeals();
+    b.snapshotProfile();
+    expect(a.stateHash()).toBe(b.stateHash());
+  });
+});
+
+describe('CARBON-08: cards and dice', () => {
+  it('keeps an open offer across a reload whatever the dice did before it', () => {
+    const profile = { ...createProfile(), xp: 150 };
+    const sim = createSimulation({ level: content.levels.get('gumruk-sokak'), seed: 1, profile, content });
+    const world = sim.view as SimWorld;
+    world.rng.int(10);
+    world.player.pos = { x: 6, z: 0.5 };
+    sim.step(emptyCommand());
+    const offered = [...world.player.pendingUpgradeChoices];
+    expect(offered).toHaveLength(2);
+    const reloaded = createSimulation({ level: world.level, seed: 99, profile: sim.snapshotProfile(), content });
+    expect(reloaded.view.player.pendingUpgradeChoices).toEqual(offered);
+  });
+
+  it('gives every run, room and try its own seed, and the same one for the same three', () => {
+    expect(roomSeed(7, 'gumruk-avlu', 1)).toBe(roomSeed(7, 'gumruk-avlu', 1));
+    const seeds = [roomSeed(7, 'gumruk-avlu', 1), roomSeed(8, 'gumruk-avlu', 1), roomSeed(7, 'yaghane', 1), roomSeed(7, 'gumruk-avlu', 2)];
+    expect(new Set(seeds).size).toBe(4);
+  });
+
+  it('stores the run seed and counts the tries of each room in the save', () => {
+    let next = 40;
+    const { game, map } = makeGame({}, 'test-yard', { newSeed: () => ++next });
+    game.onNewGame();
+    game.onSkipCinematic();
+    const run = () => JSON.parse(map.get(SAVE_KEY)!).run;
+    expect(run()).toMatchObject({ seed: 41, attempts: { 'test-yard': 1 } });
+    game.pause();
+    game.onRestartRoom();
+    game.pause();
+    expect(run()).toMatchObject({ seed: 41, attempts: { 'test-yard': 2 } });
+    game.onQuit();
+    game.onNewGame();
+    expect(run()).toMatchObject({ seed: 42, attempts: { 'test-yard': 1 } });
+  });
+});
+
+describe('CARBON-09: a key that is still down keeps working', () => {
+  function keyboard() {
+    const listeners = new Map<string, ((e: unknown) => void)[]>();
+    const target = {
+      addEventListener: (type: string, fn: (e: unknown) => void) => void listeners.set(type, [...(listeners.get(type) ?? []), fn]),
+    };
+    const original = globalThis.window;
+    Object.assign(globalThis, { window: { ...target, innerWidth: 800, innerHeight: 600 } });
+    const input = createInput({
+      surface: target as unknown as HTMLElement,
+      screenToGround: () => ({ x: 0, z: 0 }),
+      cameraYawDeg: 45,
+      onPause: () => {},
+      onBlur: () => {},
+    });
+    const key = (code: string, repeat: boolean) => {
+      for (const fn of listeners.get('keydown') ?? []) {
+        fn({ code, repeat, ctrlKey: false, metaKey: false, altKey: false, preventDefault: () => {} });
+      }
+    };
+    const restore = () => {
+      input.dispose();
+      if (original === undefined) delete (globalThis as { window?: unknown }).window;
+      else Object.assign(globalThis, { window: original });
+    };
+    return { input, key, restore };
+  }
+
+  it('picks a held movement key up again from its repeats, but presses nothing new', () => {
+    const { input, key, restore } = keyboard();
+    try {
+      input.setEnabled(true);
+      key('KeyW', false);
+      input.reset();
+      input.setEnabled(true);
+      key('KeyW', true);
+      key('Space', true);
+      key('KeyC', true);
+      const cmd = input.sample();
+      expect(Math.hypot(cmd.move.x, cmd.move.z)).toBeCloseTo(1);
+      expect(cmd.dash).toBe(false);
+      expect(cmd.sneak).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  it('keeps toggled sneaking through a door', () => {
+    const { game, log } = makeGame({}, 'test-yard');
+    game.onNewGame();
+    game.onSkipCinematic();
+    log.length = 0;
+    (game.view as SimWorld).emit('room:exit', { exitIndex: 0, to: 'test-yard' });
+    game.frame(TICK_MS + 0.1);
+    expect(log).toContain('renderer:reset');
+    expect(log).not.toContain('input:reset');
+  });
+});
+
+describe('CARBON-11: bodies stand in their light from the first tick', () => {
+  it('knows the band before anything has stepped', () => {
+    const level = aiLevel({
+      playerStart: { pos: { x: 10, z: 10 }, facing: SOUTH },
+      lamps: [lampAt('l1', 10, 10)],
+      spawns: [guardAt('g', 10, 11, 0)],
+    });
+    const sim = createSimulation({ level, seed: 1, profile: createProfile(), content });
+    expect(sim.view.player.band).toBe(2);
+    expect(sim.view.actors[0]!.band).toBe(2);
+  });
+});
+
+describe('CARBON-12: a watcher who becomes the lighter walks up to the lamp', () => {
+  it('does not relight from the old watch post', () => {
+    const sim = setup(
+      aiLevel({
+        playerStart: { pos: { x: 2, z: 18 }, facing: EAST },
+        lamps: [lampAt('first', 6, 14, 'g1'), lampAt('target', 14, 10, 'g1')],
+        spawns: [guardAt('g1', 14, 13, SOUTH), guardAt('g2', 14, 14, SOUTH)],
+      }),
+    );
+    const [g1, g2] = sim.world.actors;
+    sim.world.snuffLamp('first', PLAYER_ID);
+    sim.until(() => sim.world.lamp('first')!.lit, 25);
+    sim.world.snuffLamp('target', PLAYER_ID);
+    sim.until(() => sim.world.lamp('target')!.lit, 25);
+    g1!.alive = false;
+    g1!.hp = 0;
+    sim.run(46);
+    sim.world.snuffLamp('target', PLAYER_ID);
+    sim.until(() => g2!.action?.id === 'relight', 20);
+    expect(Math.hypot(g2!.pos.x - 14, g2!.pos.z - 10)).toBeLessThanOrEqual(1.1);
+  });
+});
+
+describe('CARBON-14: two levels at once', () => {
+  it('does not announce the first offer again for the second level', () => {
+    const profile = { ...createProfile(), level: 2, xp: 150, upgrades: ['uzun-kol'] };
+    const sim = createSimulation({ level: content.levels.get('gumruk-avlu'), seed: 1, profile, content });
+    (sim.view as SimWorld).player.pos = { x: 12, z: 0.5 };
+    sim.step(emptyCommand());
+    const ups = sim.drainEvents().filter((e) => e.type === 'level:up');
+    expect(ups.length).toBeGreaterThanOrEqual(2);
+    expect(ups[0]!.choices).toHaveLength(2);
+    expect(ups[1]!.choices).toEqual([]);
+  });
+});
+
+describe('CARBON-15: the relighting fire is heard from the nearest lamp', () => {
+  it('takes the loudest one, not the first in the level', () => {
+    const lamp = (x: number, z: number, relightProgress: number) => ({ pos: { x, z }, relightProgress });
+    const listener = { x: 2, z: 2 };
+    expect(fireLevel([lamp(30, 30, 0.5), lamp(2.5, 2, 0.5)], listener, 45)).toBe(1);
+    expect(fireLevel([lamp(2.5, 2, 0)], listener, 45)).toBe(0);
   });
 });

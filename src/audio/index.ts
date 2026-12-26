@@ -7,7 +7,7 @@ import { resolveCues } from './mapping';
 import { bossBrink, DEATH_CUES, lastBreath, NEAR_MISS, PEAKS, SINK_S, type PeakId } from './moments';
 import { createMusicDirector, fadeSeconds, musicTarget, type AudioMode, type MusicState } from './music';
 import type { LoopId, SoundId } from './sounds';
-import { spatialise } from './spatial';
+import { fireLevel, spatialise } from './spatial';
 
 export type { Volumes } from './engine';
 export type { PeakId } from './moments';
@@ -98,8 +98,7 @@ export function createAudio(options: { cameraYawDeg: number; volumes: Volumes })
       engine.setLoop('amb-harbour', mode === 'ending' ? 0.4 : 1);
 
       const live = mode === 'playing';
-      const relighting = live && view.lamps.find((l) => l.relightProgress > 0);
-      engine.setLoop('amb-fire', relighting ? spatialise(relighting.pos, view.player.pos, options.cameraYawDeg).gain : 0);
+      engine.setLoop('amb-fire', live ? fireLevel(view.lamps, view.player.pos, options.cameraYawDeg) : 0);
       engine.tension(live && lastBreath(view.player), live && bossBrink(view.actors));
 
       // Drawing the bow has no event: watch the draw strength leave zero.

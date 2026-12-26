@@ -104,7 +104,7 @@ export class ThreatReader {
       case 'kandilci-lantern':
         return this.lantern(view, boss, threat);
       case 'kandilci-scan':
-        return this.cover(view, boss, threat);
+        return this.cover(view, boss);
       default:
         break;
     }
@@ -161,7 +161,7 @@ export class ThreatReader {
   }
 
   /** Behind a cauldron; with none in reach, step through the beam as it arrives. */
-  private cover(view: WorldView, boss: ActorView, threat: Threat): Dodge | null {
+  private cover(view: WorldView, boss: ActorView): Dodge | null {
     const me = view.player.pos;
     const safe = !this.geo.sees(boss.pos, me) || distance(me, boss.pos) > 9.5;
     if (safe) return { move: null, dash: false };
