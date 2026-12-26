@@ -3,9 +3,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { attackSound, resolveCues, surfaceAt } from '../src/audio/mapping';
 import { bossBrink, DEATH_CUES, lastBreath, PEAKS } from '../src/audio/moments';
-import { createMusicDirector, fadeSeconds, HOLD_MS, musicTarget } from '../src/audio/music';
-import { LOOPS, SOUNDS } from '../src/audio/sounds';
+import { BOSS_HOLD_MS, createMusicDirector, fadeSeconds, HOLD_MS, musicTarget } from '../src/audio/music';
+import { IN_STEP, LOOPS, SOUNDS } from '../src/audio/sounds';
 import { spatialise } from '../src/audio/spatial';
+import { loopsNear, themeFor } from '../src/audio/themes';
 import { content } from '../src/content';
 import type { SimEvent } from '../src/sim/contracts/events';
 import type { WorldView } from '../src/sim/contracts/view';
@@ -57,6 +58,46 @@ describe('music', () => {
   });
 });
 
+describe('district music', () => {
+  it('gives each district its own pair, and the hideout none', () => {
+    expect(themeFor('gumruk-avlu').music.alerted).toEqual({ 'music-alerted': 1 });
+    expect(themeFor('gumruk-vardiya').music.calm).toEqual({ 'music-calm': 1 });
+    expect(themeFor('tuz-ambar').music.alerted).toEqual({ 'music-tuz-tense': 1 });
+    expect(themeFor('dokum-oluk').music.calm).toEqual({ 'music-dokum': 1 });
+    expect(themeFor('siginak').music).toEqual({});
+    expect(themeFor('siginak').air[1]).toBeLessThan(0.3);
+    // The palace layers are laid over each other, not swapped.
+    expect(themeFor('saray-bahce').music.alerted).toEqual({ 'music-saray': 1, 'music-saray-tense': 1 });
+    for (const id of Object.keys(themeFor('saray-bahce').music.alerted!)) expect(IN_STEP[id as 'music-saray']).toBeGreaterThan(0);
+  });
+
+  it('lets the later bosses listen before they fight, and leaves Kandilci as he was', () => {
+    expect(themeFor('canhane').music.bossCalm).toEqual({ 'music-canci': 1 });
+    expect(themeFor('canhane').music.boss).toEqual({ 'music-canci-fight': 1 });
+    expect(themeFor('perde-sahnesi').music.boss).toEqual({ 'music-hayali-fight': 1 });
+    expect(themeFor('yaghane').music.bossCalm).toEqual(themeFor('yaghane').music.boss);
+    const boss = (awareness: 'unaware' | 'alerted', hp: number) => [actor(awareness, { isBoss: true, hp, maxHp: 10 })];
+    expect(musicTarget('playing', boss('unaware', 10))).toBe('bossCalm');
+    expect(musicTarget('playing', boss('unaware', 9))).toBe('boss');
+    const director = createMusicDirector('boss');
+    expect(director.update('bossCalm', BOSS_HOLD_MS - 1)).toBe('boss');
+    expect(director.update('bossCalm', 1)).toBe('bossCalm');
+    expect(director.update('boss', 16)).toBe('boss');
+  });
+
+  it('fetches a district only as the hero comes to it', () => {
+    // A new game asks for nothing beyond the customs quarter.
+    expect(loopsNear('gumruk-sokak', ['gumruk-avlu']).sort()).toEqual(
+      ['amb-harbour', 'music-alerted', 'music-calm', 'music-searching'].sort(),
+    );
+    expect(loopsNear('gumruk-esik', ['yaghane'])).toContain('music-boss');
+    expect(loopsNear('siginak', ['tuz-rampa'])).toContain('music-tuz');
+    expect(loopsNear('siginak', ['tuz-rampa'])).not.toContain('music-dokum');
+    expect(loopsNear('dokum-potahane', ['canhane'])).toContain('music-canci-fight');
+    expect(loopsNear('perde-sahnesi', ['end'])).not.toContain('music-alerted');
+  });
+});
+
 describe('sound mapping', () => {
   const view = {
     player: { pos: { x: 1, z: 1 } },
@@ -88,7 +129,30 @@ describe('sound mapping', () => {
       .all()
       .map((a) => a.id)
       .filter((id) => !attackSound(id));
-    expect(silent.sort()).toEqual(['kandilci-lantern', 'takedown']);
+    // Their own events carry the sound; `canci-listen` is silence on purpose.
+    expect(silent.sort()).toEqual([
+      'canci-charge', 'canci-listen', 'canci-toll', 'canci-wave', 'hayali-swap', 'kandilci-lantern', 'takedown',
+    ]);
+  });
+
+  it('voices the new things of v0.1–v3', () => {
+    const pos = { x: 4, z: 1 };
+    const zirhli = { ...view, actors: [{ id: 2, defId: 'zirhli', pos, isBoss: false }] } as unknown as WorldView;
+    expect(resolveCues([{ type: 'footstep', actorId: 2, pos, sneaking: false }] as SimEvent[], zirhli).map((c) => c.sound)).toEqual([
+      'armour-step',
+    ]);
+    expect(cues({ type: 'staff:strike', actorId: 2, pos })).toEqual(['staff']);
+    expect(cues({ type: 'lamp:cut', pos }, { type: 'screen:torn', pos }, { type: 'armour:deflect', pos })).toEqual([
+      'lamp-cut', 'screen-torn', 'deflect',
+    ]);
+    expect(cues({ type: 'curfew:bell', final: false }, { type: 'curfew:bell', final: true })).toEqual([
+      'curfew', 'curfew-final',
+    ]);
+    expect(cues({ type: 'sound', pos }, { type: 'sound', pos, via: 'p1' })).toEqual(['pipe']);
+    expect(cues({ type: 'zemheri:chill', on: true }, { type: 'zemheri:chill', on: false })).toEqual(['zemheri-chill']);
+    const bells = { ...view, level: { bells: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } } as unknown as WorldView;
+    const rung = ['a', 'b', 'c'].map((bellId) => ({ type: 'bell:rung', bellId, pos })) as SimEvent[];
+    expect(resolveCues(rung, bells).map((c) => c.sound)).toEqual(['bell-low', 'bell-mid', 'bell-high']);
   });
 
   it('never sounds one deed twice', () => {
@@ -149,9 +213,13 @@ describe('audio assets', () => {
     }
   });
 
-  it('stays under 9 MB and is credited', () => {
-    const bytes = readdirSync(dir).reduce((sum, file) => sum + statSync(`${dir}/${file}`).size, 0);
-    expect(bytes).toBeLessThan(9 * 1024 * 1024);
+  it('keeps each loop under 600 KB and the whole bank under 9 MB, and is credited', () => {
+    for (const ext of ['ogg', 'm4a']) {
+      for (const loop of Object.keys(LOOPS)) expect(statSync(`${dir}/${loop}.${ext}`).size, `${loop}.${ext}`).toBeLessThan(600 * 1024);
+      // A player only ever downloads one of the two formats.
+      const bytes = readdirSync(dir).filter((f) => f.endsWith(ext)).reduce((sum, f) => sum + statSync(`${dir}/${f}`).size, 0);
+      expect(bytes).toBeLessThan(9 * 1024 * 1024);
+    }
     expect(existsSync(`${dir}/CREDITS.md`)).toBe(true);
   });
 });

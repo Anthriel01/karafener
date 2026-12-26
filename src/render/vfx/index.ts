@@ -7,6 +7,19 @@ import { PLAYER_ID } from '../../sim/contracts/types';
 import type { GridUniforms } from '../light/lightGrid';
 import { AbsorbEffects } from './absorb';
 import { Arrows } from './arrows';
+import { Bells } from './bells';
+import { BellMasterTells } from './canci';
+import { CarriedLamps } from './carried';
+import { ClothEffects } from './cloth';
+import { Curfew } from './curfew';
+import { Deflects } from './deflect';
+import type { Figures } from './figures';
+import { Forge } from './forge';
+import { Puffs } from './puffs';
+import { Ripples } from './rings';
+import { RopeLamps } from './rope';
+import { Scenery } from './scenery';
+import type { CharacterAssets } from '../characters/assets';
 import { Beacons } from './beacons';
 import { ABSORB_SETTLE_MS, FINALE } from '../../content/animsets/data/timing';
 import { VisionCones } from './cones';
@@ -17,6 +30,10 @@ import { AwarenessMarks } from './marks';
 import { NoiseRings } from './noise';
 import { Sparks } from './sparks';
 import { Telegraphs } from './telegraphs';
+import { Shades } from './shades';
+import { StaffRings } from './staffRing';
+import { ShadowStage } from './stage';
+import { Cold } from './zemheri';
 
 export interface VfxFrame {
   view: WorldView;
@@ -28,6 +45,10 @@ export interface VfxFrame {
   lantern: Vector3;
   /** Camera view direction. */
   forward: Vector3;
+  /** The built room, for its named fittings; null until it is loaded. */
+  scenery: Object3D | null;
+  /** Bodies and hands for the effects that hang on them. */
+  figures: Figures | null;
 }
 
 export class Vfx {
@@ -38,22 +59,44 @@ export class Vfx {
   private readonly cones: VisionCones;
   private readonly telegraphs: Telegraphs;
   private readonly noise = new NoiseRings();
+  private readonly staff = new StaffRings();
+  private readonly shades = new Shades();
   private readonly absorb = new AbsorbEffects();
   private readonly sparks = new Sparks();
   private readonly arrows: Arrows;
   private readonly fire: Fire;
   private readonly beacons: Beacons;
+  private readonly scenery = new Scenery();
+  private readonly puffs = new Puffs();
+  private readonly ropes: RopeLamps;
+  private readonly carried: CarriedLamps;
+  private readonly deflects = new Deflects(this.sparks);
+  private readonly cloth = new ClothEffects(this.puffs);
+  private readonly curfew = new Curfew();
+  private readonly ripples = new Ripples();
+  private readonly forge = new Forge(this.ripples, this.puffs);
+  private readonly bells = new Bells(this.ripples, this.puffs);
+  private readonly cold = new Cold(this.ripples, this.puffs);
+  private readonly shadowStage = new ShadowStage(this.ripples, this.puffs);
+  private readonly canci: BellMasterTells;
+  /** Arm's reach of the lantern law, metres. */
+  private readonly safeM: number;
+  private readonly seen = new Vector3();
   private readonly at = new Vector3();
   /** The boss's last light, being drunk. */
   private readonly pyre = new Vector3();
   private finaleMs = Infinity;
   private pulls = 0;
 
-  constructor(content: ContentIndex, grid: GridUniforms, arrowModel: Object3D, lanternProp: Object3D) {
+  constructor(content: ContentIndex, grid: GridUniforms, arrowModel: Object3D, lanternProp: Object3D, _assets: CharacterAssets) {
     this.cones = new VisionCones(content, grid);
+    this.safeM = content.balance.perception.curfew.safeM;
+    this.canci = new BellMasterTells(content, this.ripples);
     this.telegraphs = new Telegraphs(content);
     this.arrows = new Arrows(content, arrowModel, lanternProp);
-    this.beacons = new Beacons(lanternProp);
+    this.beacons = new Beacons(content, lanternProp);
+    this.ropes = new RopeLamps(lanternProp, (at, count, speed) => this.sparks.burst(at, count, speed));
+    this.carried = new CarriedLamps(content, lanternProp, this.puffs);
     this.fire = new Fire(content);
     this.root.add(
       this.ring.mesh,
@@ -67,6 +110,20 @@ export class Vfx {
       this.arrows.root,
       this.fire.root,
       this.beacons.root,
+      ...this.staff.meshes.map((r) => r.mesh),
+      this.shades.root,
+      this.puffs.root,
+      this.ropes.root,
+      this.carried.root,
+      this.deflects.root,
+      this.cloth.root,
+      this.curfew.root,
+      ...this.ripples.meshes,
+      this.forge.root,
+      this.bells.root,
+      this.canci.root,
+      this.shadowStage.root,
+      this.cold.root,
     );
   }
 
@@ -79,7 +136,18 @@ export class Vfx {
     const height = view.player.height;
     for (const event of events) {
       this.noise.handle(event, height);
+      this.staff.handle(event, view);
       this.telegraphs.handle(event, height);
+      this.carried.handle(event);
+      this.curfew.handle(event);
+      this.forge.handle(event, view);
+      this.bells.handle(event, view);
+      this.cold.handle(event, view);
+      this.canci.handle(event, view);
+      this.shadowStage.handle(event, view);
+      if (event.type === 'lamp:cut') this.ropes.cut(event.lampId, view, this.scenery);
+      else if (event.type === 'screen:torn') this.cloth.torn(event.screenId, view, this.scenery);
+      else if (event.type === 'armour:deflect') this.deflects.burst(event.actorId, view);
       if (event.type === 'hit') {
         this.sparks.burst(this.at.set(event.pos.x, height + 0.95, event.pos.z), event.heavy ? 8 : 5, event.heavy ? 4 : 3);
       } else if (event.type === 'blocked') {
@@ -112,19 +180,43 @@ export class Vfx {
     }
   }
 
-  update({ view, alpha, dtMs, feet, lantern, forward }: VfxFrame): void {
+  update({ view, alpha, dtMs, feet, lantern, forward, scenery, figures }: VfxFrame): void {
+    this.scenery.set(scenery);
+    this.noise.listening = !!(view.level.hammers?.length || view.level.bells?.length || view.level.conduits?.length);
     this.ring.update(view, feet.x, feet.z, dtMs);
-    this.detection.update(view, feet, forward, dtMs);
+    this.detection.update(view, this.seenFrom(view) ?? feet, forward, dtMs);
     this.cones.update(view, alpha, dtMs);
     this.marks.update(view, forward);
     this.telegraphs.update(view, alpha, dtMs);
     this.beacons.update(view, alpha, dtMs);
     this.noise.update(dtMs);
+    this.staff.update(dtMs);
+    this.shades.update(view);
     this.absorb.update(view, lantern, forward, dtMs);
     this.sparks.update(forward, dtMs);
     this.arrows.update(view, alpha, forward, dtMs);
     this.fire.update(view, alpha, forward, dtMs);
+    this.puffs.update(dtMs);
+    this.ropes.update(view, this.scenery, forward, dtMs);
+    this.carried.update(view, figures, alpha, dtMs);
+    this.deflects.update(forward, dtMs);
+    this.cloth.update(view, this.scenery, figures, alpha, dtMs);
+    this.curfew.update(view, this.scenery, feet, this.safeM, dtMs);
+    this.forge.update(view, this.scenery, forward, dtMs);
+    this.bells.update(view, this.scenery, dtMs);
+    this.cold.update(view, feet, alpha, dtMs);
+    this.canci.update(view, feet, alpha, dtMs);
+    this.shadowStage.update(view, forward, alpha, dtMs);
+    this.ripples.update(dtMs);
     this.finale(dtMs);
+  }
+
+  /** Given away by a shadow on cloth: the "why" line goes to the shadow, not to the feet. */
+  private seenFrom(view: WorldView): Vector3 | null {
+    const { detection } = view;
+    if (detection?.cause !== 'shadow') return null;
+    const watcher = view.actors.find((a) => a.id === detection.actorId);
+    return watcher ? this.cloth.seenAt(view, watcher.pos, this.seen) : null;
   }
 
   /** Stillness, then three pulls of flame out of the body. */
@@ -142,10 +234,23 @@ export class Vfx {
   clear(): void {
     this.finaleMs = Infinity;
     this.noise.clear();
+    this.staff.clear();
     this.telegraphs.clear();
     this.absorb.clear();
     this.sparks.clear();
     this.arrows.clear();
+    this.puffs.clear();
+    this.ropes.clear();
+    this.carried.clear();
+    this.deflects.clear();
+    this.cloth.clear();
+    this.curfew.clear();
+    this.ripples.clear();
+    this.forge.clear();
+    this.bells.clear();
+    this.cold.clear();
+    this.canci.clear();
+    this.shadowStage.clear();
   }
 
   dispose(): void {
@@ -157,5 +262,19 @@ export class Vfx {
     this.arrows.dispose();
     this.fire.dispose();
     this.beacons.dispose();
+    this.staff.dispose();
+    this.shades.dispose();
+    this.puffs.dispose();
+    this.ropes.dispose();
+    this.carried.dispose();
+    this.deflects.dispose();
+    this.cloth.dispose();
+    this.curfew.dispose();
+    this.ripples.dispose();
+    this.forge.dispose();
+    this.bells.dispose();
+    this.cold.dispose();
+    this.canci.dispose();
+    this.shadowStage.dispose();
   }
 }

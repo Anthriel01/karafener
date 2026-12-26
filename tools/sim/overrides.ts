@@ -1,81 +1,84 @@
-/** Numbers patched over the shipped content, for tuning sweeps: `--set hp=1400,mends=5`. */
+/**
+ * Numbers patched over the shipped content, for tuning sweeps: `--set boss.hp=1400,mend.heal=30`.
+ *
+ *   boss.<field>            a number on the boss definition (hp, attackGapMs, litDamageMultiplier...)
+ *   phase.<n>.at            hp fraction where phase n (2, 3...) starts
+ *   mech.<mechanic>.<key>   config of that mechanic, in every phase
+ *   light, heavy            damage of the boss's weakest and strongest attacks
+ *   attack.<id>.<field>     one attack
+ *   drop.<n>.<attack>=1     takes an attack out of phase n
+ *   <group>.<path>          balance: mend.heal, lantern.emberCap, progression.echo.maxStacked
+ */
 import { content } from '../../src/content';
 import { Registry } from '../../src/core/registry';
 import type { AttackDef, BossDef, ContentIndex } from '../../src/sim/contracts/content';
 
-export interface Overrides {
-  mends?: number;
-  heal?: number;
-  light?: number;
-  heavy?: number;
-  hp?: number;
-  arrow?: number;
-  lit?: number;
-  gap?: number;
-  relight?: number;
-  /** Death shadows: how many stack, and the mends and embers each gives. */
-  stack?: number;
-  shadowMend?: number;
-  shadowEmber?: number;
-  /** Phase 2 and 3 thresholds as hp fractions. */
-  p2?: number;
-  p3?: number;
-  /** 0 takes the ember ring out of phase 1. */
-  ember1?: number;
-}
+export type Overrides = Record<string, number>;
 
 export function parseOverrides(text: string): Overrides {
-  const out: Record<string, number> = {};
+  const out: Overrides = {};
   for (const pair of text.split(',').filter(Boolean)) {
     const [key, value] = pair.split('=');
-    out[key as string] = Number(value);
+    out[(key as string).trim()] = Number(value);
   }
-  return out as Overrides;
+  return out;
 }
 
-export function patched(o: Overrides = {}): ContentIndex {
-  if (Object.keys(o).length === 0) return content;
-  const shipped = content.balance;
-  const echo = { ...shipped.progression.echo };
-  const balance = { ...shipped, mend: { ...shipped.mend }, progression: { ...shipped.progression, echo } };
-  if (o.stack !== undefined) echo.maxStacked = o.stack;
-  if (o.shadowMend !== undefined) echo.bossMendCharges = o.shadowMend;
-  if (o.shadowEmber !== undefined) echo.embers = o.shadowEmber;
-  if (o.mends !== undefined) balance.mend.chargesPerRest = o.mends;
-  if (o.heal !== undefined) balance.mend.heal = o.heal;
+/** Writes into a clone; an unknown path is a typo and throws. */
+function assign(root: object, path: readonly string[], value: number): void {
+  let node = root as Record<string, unknown>;
+  for (const key of path.slice(0, -1)) node = node[key] as Record<string, unknown>;
+  const last = path.at(-1) as string;
+  if (typeof node?.[last] !== 'number') throw new Error(`override: no number at "${path.join('.')}"`);
+  node[last] = value;
+}
 
-  const attacks = new Registry<AttackDef>('attack');
-  const light = shipped.boss.kandilci.lightDamage;
-  for (const def of content.attacks.all()) {
-    const boss = def.id.startsWith('kandilci');
-    const damage = boss ? (def.damage === light ? (o.light ?? def.damage) : (o.heavy ?? def.damage)) : def.damage;
-    attacks.register({ ...def, damage });
+export function patched(bossId: string, set: Overrides = {}): ContentIndex {
+  const entries = Object.entries(set);
+  if (entries.length === 0) return content;
+  const balance = structuredClone(content.balance);
+  const shipped = content.bosses.get(bossId);
+  const own = new Set(shipped.phases.flatMap((p) => p.attacks).concat(shipped.attacks));
+  const attacks = new Map(content.attacks.all().map((a) => [a.id, { ...a }]));
+  const boss: BossDef = {
+    ...shipped,
+    phases: shipped.phases.map((p) => ({
+      ...p,
+      attacks: [...p.attacks],
+      mechanics: p.mechanics.map((m) => ({ ...m, cfg: { ...(m.cfg as object) } })),
+    })),
+  };
+  const damages = [...own].map((id) => content.attacks.get(id).damage);
+  const band = { light: Math.min(...damages), heavy: Math.max(...damages) };
+
+  for (const [key, value] of entries) {
+    const path = key.split('.');
+    const [head, ...rest] = path as [string, ...string[]];
+    if (head === 'boss') assign(boss, rest, value);
+    else if (head === 'phase') (boss.phases[Number(rest[0]) - 1] as BossDef['phases'][number]).atHpFraction = value;
+    else if (head === 'mech') {
+      for (const phase of boss.phases) {
+        for (const m of phase.mechanics) if (m.id === rest[0]) assign(m.cfg as object, rest.slice(1), value);
+      }
+    } else if (head === 'light' || head === 'heavy') {
+      for (const id of own) {
+        if (content.attacks.get(id).damage === band[head]) (attacks.get(id) as AttackDef).damage = value;
+      }
+    } else if (head === 'attack') assign(attacks.get(rest[0] as string) as AttackDef, rest.slice(1), value);
+    else if (head === 'drop') {
+      const phase = boss.phases[Number(rest[0]) - 1] as BossDef['phases'][number];
+      phase.attacks = phase.attacks.filter((id) => id !== rest[1]);
+    } else assign(balance, path, value);
   }
 
+  const registry = new Registry<AttackDef>('attack');
+  for (const def of attacks.values()) registry.register(def);
   const bosses = new Registry<BossDef>('boss');
-  for (const def of content.bosses.all()) {
-    bosses.register({
-      ...def,
-      hp: o.hp ?? def.hp,
-      projectileDamageMultiplier: o.arrow ?? def.projectileDamageMultiplier,
-      litDamageMultiplier: o.lit ?? def.litDamageMultiplier,
-      attackGapMs: o.gap ?? def.attackGapMs,
-      phases: def.phases.map((phase, i) => ({
-        ...phase,
-        atHpFraction: (i === 1 ? o.p2 : i === 2 ? o.p3 : undefined) ?? phase.atHpFraction,
-        attacks: i === 0 && o.ember1 === 0 ? phase.attacks.filter((id) => id !== 'kandilci-ember') : phase.attacks,
-        mechanics: phase.mechanics.map((m) =>
-          m.id === 'relight-arena' && o.relight !== undefined
-            ? { ...m, cfg: { ...(m.cfg as object), minIntervalMs: o.relight } }
-            : m,
-        ),
-      })),
-    });
-  }
+  for (const def of content.bosses.all()) bosses.register(def.id === bossId ? boss : def);
   return {
     ...content,
     balance,
-    attacks,
+    attacks: registry,
     bosses,
     actorDef: (id) => (bosses.has(id) ? bosses.get(id) : content.enemies.get(id)),
   };

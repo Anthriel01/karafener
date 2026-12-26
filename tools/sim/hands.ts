@@ -71,7 +71,9 @@ export class Hands {
       else cmd.shoot = true;
       return;
     }
-    if (view.player.mendCharges < held.charges || age > 150 || view.player.hp >= view.player.maxHp) this.held = null;
+    // However long the iron takes (a tuning number), plus a second of being knocked about.
+    const hold = view.player.action?.id === 'mend' ? ticksOf(view.player.action.durations.windup) + 60 : 90;
+    if (view.player.mendCharges < held.charges || age > Math.max(90, hold) || view.player.hp >= view.player.maxHp) this.held = null;
     else cmd.mend = true;
   }
 }

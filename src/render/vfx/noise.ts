@@ -1,6 +1,8 @@
 /** Expanding rings for every noise the sim raises; the ring stops at the radius that was heard. */
 import { Color } from 'three';
 import type { SimEvent } from '../../sim/contracts/events';
+import '../../sim/contracts/sound';
+import { PLAYER_ID } from '../../sim/contracts/types';
 import { decal, decalMaterial, DECAL_Y } from './ground';
 
 const POOL = 10;
@@ -33,14 +35,19 @@ export class NoiseRings {
       uDash: { value: 0 },
       uColor: { value: new Color(0xb7c8c4) },
     };
-    return { mesh: decal(decalMaterial(FRAGMENT, uniforms), 3), uniforms, age: LIFE_MS, radius: 1, strength: 1 };
+    return { mesh: decal(decalMaterial(FRAGMENT, uniforms), 3), uniforms, age: LIFE_MS * 2, radius: 1, strength: 1, swallowed: false };
   });
   private next = 0;
+  /** Forges, gutters or bells: here the thief reads their own voice. */
+  listening = false;
 
   handle(event: SimEvent, height: number): void {
     if (event.type === 'noise') {
       const quiet = event.kind === 'footstep';
-      this.spawn(event.pos.x, event.pos.z, height, event.radius, quiet ? 0.3 : 0.6, quiet);
+      const own = this.listening && event.sourceId === PLAYER_ID;
+      this.spawn(event.pos.x, event.pos.z, height, event.radius, own ? (quiet ? 0.7 : 0.9) : quiet ? 0.3 : 0.6, quiet);
+    } else if (event.type === 'sound:masked') {
+      this.swallow(event.pos.x, event.pos.z);
     } else if (event.type === 'alarm:shout') {
       this.spawn(event.pos.x, event.pos.z, height, event.radius, 0.75, false);
     }
@@ -49,10 +56,12 @@ export class NoiseRings {
   update(dtMs: number): void {
     for (const ring of this.meshes) {
       ring.age += dtMs;
-      const t = ring.age / LIFE_MS;
+      const t = ring.age / (this.listening ? LIFE_MS * 1.5 : LIFE_MS);
       ring.mesh.visible = t < 1;
       if (t >= 1) continue;
-      const radius = Math.max(0.15, ring.radius * (1 - (1 - t) * (1 - t)));
+      // Covered by a hammer: it starts out and is drawn straight back.
+      const reach = ring.swallowed ? Math.sin(Math.min(1, t * 2) * Math.PI) * 0.22 : 1 - (1 - t) * (1 - t);
+      const radius = Math.max(0.15, ring.radius * reach);
       ring.mesh.scale.setScalar(radius * 2);
       ring.uniforms.uRadius.value = radius;
       ring.uniforms.uAlpha.value = ring.strength * (1 - t) * (1 - t * 0.4);
@@ -60,13 +69,19 @@ export class NoiseRings {
   }
 
   clear(): void {
-    for (const ring of this.meshes) ring.age = LIFE_MS;
+    for (const ring of this.meshes) ring.age = LIFE_MS * 2;
+  }
+
+  private swallow(x: number, z: number): void {
+    for (const ring of this.meshes) {
+      if (ring.age < LIFE_MS && Math.hypot(ring.mesh.position.x - x, ring.mesh.position.z - z) < 0.2) ring.swallowed = true;
+    }
   }
 
   private spawn(x: number, z: number, height: number, radius: number, strength: number, dashed: boolean): void {
     const ring = this.meshes[this.next]!;
     this.next = (this.next + 1) % POOL;
-    Object.assign(ring, { age: 0, radius, strength });
+    Object.assign(ring, { age: 0, radius, strength, swallowed: false });
     ring.uniforms.uDash.value = dashed ? 1 : 0;
     ring.mesh.position.set(x, height + DECAL_Y, z);
   }

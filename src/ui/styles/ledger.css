@@ -1,0 +1,180 @@
+/*
+ * The thief's ledger: the hideout's four pages, the looks, and "Aynı Gece". Ruled lines and ink,
+ * no boxes. Saffron only where something is lit: a name that has been found.
+ */
+.screen-ledger,
+.screen-daily {
+  display: flex;
+  justify-content: center;
+  align-items: safe center;
+  overflow-y: auto;
+  text-shadow: var(--keyline);
+}
+.screen-ledger .backdrop,
+.screen-daily .backdrop {
+  position: fixed;
+  opacity: 0.22;
+}
+.screen-ledger .page {
+  position: relative;
+  width: min(calc(760 * var(--u)), calc(100vw - 48px));
+  /* Each page starts at the same height, so turning them does not move the tabs. */
+  height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  padding: 24px 0;
+}
+.screen-ledger .tabs {
+  margin: 8px 0 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.tabs .item.current {
+  border-bottom-color: var(--bone);
+}
+.ledger-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.screen-ledger .page > .menu:last-child {
+  margin-top: 14px;
+}
+
+/* The wall: two columns of places; a found name is lit. */
+.name-wall {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 calc(32 * var(--u));
+}
+.name-wall li {
+  height: calc(52 * var(--u));
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--title-face);
+  font-size: calc(26 * var(--u));
+}
+.name-wall li.found {
+  color: var(--saffron);
+  border-bottom-color: var(--copper);
+}
+
+.look-row {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(16 * var(--u));
+  border-bottom: 1px solid var(--rule);
+  padding: calc(8 * var(--u)) 0;
+}
+.look-row .subheading {
+  width: calc(130 * var(--u));
+  margin: 0;
+  border: 0;
+  font-size: calc(18 * var(--u));
+}
+.look-list {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: calc(10 * var(--u));
+}
+.look {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(3 * var(--u));
+  padding: 2px 0 4px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.look:hover,
+.look:focus-visible {
+  border-bottom-color: var(--copper);
+  outline: none;
+}
+.look.worn {
+  border-bottom-color: var(--bone);
+}
+.look.locked {
+  cursor: default;
+}
+.look .chip {
+  width: calc(34 * var(--u));
+  height: calc(34 * var(--u));
+  border: 1px solid var(--bone-dim);
+}
+.look.locked .chip {
+  /* Not yet earned: the colour is struck through. */
+  opacity: 0.3;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 56%, 100% 50%, 100% 44%, 0 50%);
+}
+.look.locked .look-name {
+  color: var(--bone-dim);
+}
+.look.drawn .look-name {
+  color: var(--saffron);
+}
+.look .look-name {
+  font-size: calc(15 * var(--u));
+}
+.look .quiet {
+  line-height: 1.15;
+}
+.chest {
+  display: flex;
+  align-items: baseline;
+  gap: calc(18 * var(--u));
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: calc(6 * var(--u));
+}
+
+.screen-ledger .room-seal .marks {
+  display: block;
+}
+
+.shifts .subheading {
+  margin-top: 0;
+}
+.shifts .row .label {
+  display: flex;
+  flex-direction: column;
+}
+.shifts .row.on .label > :first-child,
+.shifts .label {
+  font-size: calc(26 * var(--u));
+}
+.shifts .row.on {
+  border-bottom-color: var(--bone);
+}
+.shifts .value {
+  min-width: 5em;
+  text-align: right;
+}
+
+.screen-daily .page {
+  position: relative;
+  width: min(calc(560 * var(--u)), calc(100vw - 48px));
+  padding: 24px 0;
+}
+.daily-lines {
+  margin-top: 14px;
+}
+.daily-lines p {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 18px;
+  border-bottom: 1px solid var(--rule);
+  padding: 4px 0;
+}
+.daily-lines .daily-room {
+  font-family: var(--title-face);
+  font-size: calc(26 * var(--u));
+}
+.daily-lines .daily-result {
+  display: block;
+  user-select: text;
+}

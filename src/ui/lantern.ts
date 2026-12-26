@@ -43,6 +43,8 @@ export interface Lantern {
   /** Soot backing and the blended painting, in paint order. */
   elements: HTMLElement[];
   update(player: PlayerView): void;
+  /** A worn glass colour; the full (three ember) lantern stays saffron regardless. */
+  setGlass(color: number | null): void;
 }
 
 export function createLantern(): Lantern {
@@ -82,6 +84,10 @@ export function createLantern(): Lantern {
   let last = '';
   return {
     elements: [backing, element],
+    setGlass(color) {
+      element.toggleAttribute('data-glass', color !== null);
+      if (color !== null) element.style.setProperty('--glass', `#${color.toString(16).padStart(6, '0')}`);
+    },
     update(player) {
       const state = `${player.band}|${player.embers}|${player.emberCap}|${player.lanternExposed}`;
       if (state === last) return;

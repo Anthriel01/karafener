@@ -4,6 +4,9 @@ import { createProfile, createSimulation, emptyCommand, PLAYER_ID, type PlayerCo
 import type { SimWorld } from '../src/sim/contracts/world';
 import { createRig, guardAhead } from './helpers/rig';
 import { EAST, guardAt, level as aiLevel, setup as aiSetup, SOUTH, WEST } from './aiFixtures';
+import { career, exploit } from '../tools/sim/career';
+import kandilci from '../tools/sim/minds/kandilci';
+import { summarise } from '../tools/sim/stats';
 
 /** One part-drawn shot straight ahead, then long enough for it to arrive. */
 function shootAhead(rig: ReturnType<typeof createRig>): void {
@@ -170,5 +173,46 @@ describe('Ember Breaker', () => {
   it('staggers a guard but cannot hold Kandilci still', () => {
     expect(combo('dummy')).toBe(true);
     expect(combo('kandilci')).toBe(false);
+  });
+});
+
+/**
+ * The shape of the Kandilci fight (DESIGN §6, docs/BALANCE.md), from a handful of bot players and
+ * deliberately wide: it catches a number or a rule that breaks the fight, not a drift of a few
+ * percent. `npm run sim` measures; this only guards.
+ */
+describe('the Kandilci fight keeps its shape', () => {
+  const careers = Array.from({ length: 10 }, (_, i) =>
+    career(kandilci, { profile: 'average', seed: 1000 + i * 7919 }, content),
+  );
+  const stats = summarise(careers);
+
+  it('takes an average player a few tries', () => {
+    expect(stats.median).toBeGreaterThanOrEqual(2);
+    expect(stats.median).toBeLessThanOrEqual(7);
+    expect(stats.firstTry).toBeLessThanOrEqual(0.4);
+    expect(stats.above12).toBeLessThanOrEqual(0.1);
+  });
+
+  it('ends a winning fight in two to four minutes and many losing ones near the end', () => {
+    expect(stats.length[0]).toBeGreaterThan(80);
+    expect(stats.length[0]).toBeLessThan(260);
+    expect(stats.lastWick).toBeGreaterThan(0.2);
+  });
+
+  it('cannot be beaten by the dagger or the shadow step alone', () => {
+    for (const style of ['dagger-only', 'dash-forever']) {
+      const attempts = [1, 2].flatMap((n) =>
+        exploit(kandilci, { style, profile: 'average', seed: 77 * n, attempts: 4 }, content),
+      );
+      expect(attempts.filter((a) => a.won).length, style).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('can be beaten by a practised player who does everything', () => {
+    const attempts = [1, 2].flatMap((n) =>
+      exploit(kandilci, { style: 'balanced', profile: 'average', seed: 77 * n, attempts: 4 }, content),
+    );
+    expect(attempts.filter((a) => a.won).length).toBeGreaterThanOrEqual(2);
   });
 });

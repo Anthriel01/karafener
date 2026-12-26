@@ -2,11 +2,17 @@
  * Owner: engineer D. Versioned localStorage save. Older versions are migrated; anything unreadable
  * falls back to a fresh save (the broken text is kept aside under `SAVE_KEY:bad`).
  */
+import { DEFAULT_DIFFICULTY, DIFFICULTY_IDS, type ShiftId } from '../content/modifiers';
+import type { Shift } from '../content/levels-next/shifts';
 import type { Locale } from '../content/strings';
 import { createProfile } from '../sim/progression';
 import { MAX_LEVEL, type EchoRecord, type PlayerProfile } from '../sim/contracts/profile';
 import { SEAL_IDS } from '../sim/contracts/seals';
 import type { Settings } from '../ui/types';
+import { newCollection, parseCollection, parseShifts, type Collection } from './collection';
+import { parseDaily, type DailyState } from './daily';
+import { parseTracks, type ShadeTrack } from './shades';
+import { isShift } from './variants';
 
 export const SAVE_KEY = 'karafener:save';
 export const SAVE_VERSION = 2;
@@ -30,6 +36,14 @@ export interface RunSave {
   seed: number;
   /** Times each room has been entered, by level id. */
   attempts: Record<string, number>;
+  /** Earlier tries in a boss arena, by level id (app/shades). */
+  shades: Record<string, ShadeTrack[]>;
+  /** Bosses put down: they decide where the hideout leads. */
+  beaten: string[];
+  /** The lamp the night shift will have moved (app/variants). */
+  yardLamp?: Shift;
+  /** Shift conditions taken on for the rooms ahead. */
+  shifts: ShiftId[];
 }
 
 export interface SaveData {
@@ -38,6 +52,9 @@ export interface SaveData {
   run: RunSave | null;
   /** Keys the player has used once: their floor hints are over. */
   usedKeys: string[];
+  /** Kept across games. */
+  collection: Collection;
+  daily: DailyState | null;
 }
 
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -51,6 +68,7 @@ export const defaultSettings = (language: Locale = 'tr'): Settings => ({
   screenShake: true,
   reduceFlashes: false,
   sneakMode: 'hold',
+  difficulty: DEFAULT_DIFFICULTY,
 });
 
 export const newStats = (): RunStats => ({ playMs: 0, deaths: 0, lampsSnuffed: 0, takedowns: 0, alarms: 0 });
@@ -62,6 +80,9 @@ export const newRunSave = (levelId: string, seed = 0): RunSave => ({
   met: [],
   seed,
   attempts: {},
+  shades: {},
+  beaten: [],
+  shifts: [],
 });
 
 export const newSave = (language?: Locale): SaveData => ({
@@ -69,6 +90,8 @@ export const newSave = (language?: Locale): SaveData => ({
   settings: defaultSettings(language),
   run: null,
   usedKeys: [],
+  collection: newCollection(),
+  daily: null,
 });
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -145,6 +168,7 @@ function parseSettings(value: unknown, language: Locale): Settings {
     screenShake: flag(v.screenShake, fresh.screenShake),
     reduceFlashes: flag(v.reduceFlashes, fresh.reduceFlashes),
     sneakMode: v.sneakMode === 'toggle' ? 'toggle' : 'hold',
+    difficulty: DIFFICULTY_IDS.find((id) => id === v.difficulty) ?? fresh.difficulty,
   };
 }
 
@@ -169,6 +193,25 @@ const withNewFields = (profile: Record<string, unknown>) => ({
 const parseAttempts = (value: unknown): Record<string, number> =>
   isObject(value) ? Object.fromEntries(Object.entries(value).map(([level, n]) => [level, count(n, 0, 1e6)])) : {};
 
+const parseShades = (value: unknown): Record<string, ShadeTrack[]> =>
+  isObject(value) ? Object.fromEntries(Object.entries(value).map(([level, t]) => [level, parseTracks(t)])) : {};
+
+/** Saves from before bosses were listed: finishing the game then meant putting out the Lamplighter. */
+const beatenBy = (run: Record<string, unknown>, profile: PlayerProfile): string[] =>
+  run.beaten === undefined ? (profile.completed ? ['kandilci'] : []) : strings(run.beaten);
+
+/** What the run already knows: found secrets are "secret:<room>:<id>" (the wall keeps the id), and bosses met. */
+function withFoundNames(collection: Collection, run: RunSave | null): Collection {
+  for (const claim of run?.profile.secrets ?? []) {
+    const id = claim.split(':')[2];
+    if (id && !collection.names.includes(id)) collection.names.push(id);
+  }
+  for (const boss of [...(run?.met ?? []), ...(run?.beaten ?? [])]) {
+    if (!collection.met.includes(boss)) collection.met.push(boss);
+  }
+  return collection;
+}
+
 interface Read {
   data: SaveData;
   /** Something had to be repaired or dropped. */
@@ -188,6 +231,10 @@ function parseRun(value: unknown): { run: RunSave | null; damaged: boolean } {
     met: strings(value.met),
     seed: count(value.seed, 0, 0xffffffff),
     attempts: parseAttempts(value.attempts),
+    shades: parseShades(value.shades),
+    beaten: beatenBy(value, profile),
+    shifts: parseShifts(value.shifts),
+    ...(isShift(value.yardLamp) ? { yardLamp: value.yardLamp } : {}),
   };
   return { run, damaged: levelId !== value.levelId || !same(withNewFields(value.profile), profile) };
 }
@@ -214,7 +261,10 @@ function read(text: string, language: Locale): Read | null {
     if (!isObject(data) || data.version !== SAVE_VERSION) return null;
     const usedKeys = strings(data.usedKeys);
     const { run, damaged } = parseRun(data.run);
-    return { data: { version: SAVE_VERSION, settings: parseSettings(data.settings, language), run, usedKeys }, damaged };
+    const collection = withFoundNames(parseCollection(data.collection), run);
+    const daily = parseDaily(data.daily);
+    const settings = parseSettings(data.settings, language);
+    return { data: { version: SAVE_VERSION, settings, run, usedKeys, collection, daily }, damaged };
   } catch {
     return null;
   }

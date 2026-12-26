@@ -42,6 +42,15 @@ const ui = createUi(
     onSettings: (patch) => game.onSettings(patch),
     onExportTelemetry: () => game.onExportTelemetry(),
     onSound: (id) => game.onSound(id),
+    onOpenPages: () => game.onOpenPages(),
+    onOpenHideout: () => game.onOpenHideout(),
+    onWear: (slot, id) => game.onWear(slot, id),
+    onOpenChest: () => game.onOpenChest(),
+    onShift: (id, on) => game.onShift(id, on),
+    onDaily: () => game.onDaily(),
+    onStartDaily: () => game.onStartDaily(),
+    onCopyDaily: () => game.onCopyDaily(),
+    onNewNight: () => game.onNewNight(),
   },
   content,
 );
@@ -51,6 +60,7 @@ const input = createInput({
   cameraYawDeg: content.balance.presentation.cameraYawDeg,
   onPause: () => game.onEscape(),
   onBlur: () => game.pause(),
+  playerPos: () => game.view.player.pos,
 });
 const game: Game = new Game({
   content,
@@ -69,6 +79,9 @@ const game: Game = new Game({
     document.documentElement.lang = settings.language;
     document.documentElement.dataset['reduceFlashes'] = String(settings.reduceFlashes);
     document.documentElement.dataset['screenShake'] = String(settings.screenShake);
+  },
+  copy(text) {
+    void navigator.clipboard?.writeText(text).catch(() => {});
   },
   download(fileName, text) {
     const link = document.createElement('a');

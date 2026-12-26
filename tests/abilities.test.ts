@@ -134,22 +134,22 @@ describe('shadow step', () => {
 describe('mend', () => {
   const wounded = () => {
     const rig = createRig();
-    rig.player.hp = 50;
+    rig.player.hp = 30;
     rig.player.embers = 2;
     return rig;
   };
 
-  it('heals 25 for one ember and one charge after 1.2 s, lit meanwhile', () => {
+  it('heals 55 for one ember and one charge after 2 s, lit meanwhile', () => {
     const rig = wounded();
     rig.run(10, { mend: true });
     expect(rig.player.band).toBe(2);
-    rig.run(ticks(1200) - 10, { mend: true });
-    expect(rig.player.hp).toBe(50);
+    rig.run(ticks(2000) - 10, { mend: true });
+    expect(rig.player.hp).toBe(30);
     rig.step({ mend: true });
-    expect(rig.player).toMatchObject({ hp: 75, embers: 1, mendCharges: 3 });
+    expect(rig.player).toMatchObject({ hp: 85, embers: 1, mendCharges: 2 });
     // Holding on does not start a second one.
-    rig.run(90, { mend: true });
-    expect(rig.player.hp).toBe(75);
+    rig.run(150, { mend: true });
+    expect(rig.player.hp).toBe(85);
   });
 
   it('is aborted by letting go or by a hit', () => {
@@ -157,7 +157,7 @@ describe('mend', () => {
     rig.run(40, { mend: true });
     rig.step();
     rig.run(90);
-    expect(rig.player).toMatchObject({ hp: 50, embers: 2, mendCharges: 4, action: null });
+    expect(rig.player).toMatchObject({ hp: 30, embers: 2, mendCharges: 3, action: null });
 
     const struck = createRig({ level: { spawns: [guardAhead(1.2)] } });
     struck.player.hp = 50;

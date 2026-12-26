@@ -4,20 +4,24 @@ import type { ScreenName } from '../ui/types';
 export type ScreenState = ScreenName;
 
 const TRANSITIONS: Readonly<Record<ScreenState, readonly ScreenState[]>> = {
-  title: ['opening', 'playing', 'settings', 'credits'],
+  title: ['opening', 'playing', 'settings', 'credits', 'hideout', 'daily'],
   opening: ['playing'],
   bossCard: ['playing'],
-  playing: ['bossCard', 'paused', 'upgrade', 'dead', 'ending', 'title'],
-  paused: ['playing', 'settings', 'title'],
+  zone: ['playing'],
+  shades: ['playing', 'title'],
+  playing: ['bossCard', 'zone', 'shades', 'hideout', 'daily', 'paused', 'upgrade', 'dead', 'ending', 'title'],
+  paused: ['playing', 'settings', 'hideout', 'title'],
   upgrade: ['playing', 'ending', 'title'],
   dead: ['playing', 'title'],
-  ending: ['title', 'credits'],
+  ending: ['title', 'credits', 'playing'],
+  daily: ['playing', 'title'],
+  hideout: [],
   settings: ['credits'],
   credits: [],
 };
 
 /** Screens that open on top of another one and return to it. */
-const OVERLAYS: ReadonlySet<ScreenState> = new Set<ScreenState>(['settings', 'credits']);
+const OVERLAYS: ReadonlySet<ScreenState> = new Set<ScreenState>(['settings', 'credits', 'hideout']);
 
 export interface ScreenMachine {
   readonly current: ScreenState;

@@ -2,12 +2,18 @@
 
 ## Characters, animations and their props (`assets/models/characters/`)
 
-All CC0 1.0, by Kay Lousberg. Built by `tools/build-characters.ts`: recoloured, recombined
+CC0 1.0, by Kay Lousberg unless noted. Built by `tools/build-characters.ts`: recoloured, recombined
 (the lamp lighter wears the hooded rogue's head and mask), props attached, meshopt-compressed.
 
-- KayKit Adventurers 2.0: hero, watchman, crossbowman, lamp lighter, weapons.
+- KayKit Adventurers 2.0: every character body and head, weapons and shields.
   https://kaylousberg.itch.io/kaykit-adventurers
 - KayKit Character Animations 1.1: `anims.glb`.
   https://kaylousberg.itch.io/kaykit-character-animations
-- KayKit Halloween Bits 1.0: hand lantern, lamp-lighter's pole (a lamp post without its brace).
+- KayKit Halloween Bits 1.0: hand lantern, lamp-lighter's pole (a lamp post without its brace),
+  watchman's staff and puppet rods (lengths of the same post).
   https://kaylousberg.itch.io/halloween-bits
+
+CC0 1.0 from Mint (licence on each model's page), thinned and recoloured:
+
+- Brass School Hand Bell (the apprentice). https://mint.gg/free-3d-models/brass-school-hand-bell
+- Sledgehammer (the bell-founder). https://mint.gg/free-3d-models/sledgehammer

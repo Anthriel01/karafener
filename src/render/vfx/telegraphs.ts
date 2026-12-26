@@ -13,6 +13,9 @@ import type { ActorView, WorldView } from '../../sim/contracts/view';
 import { decal, decalMaterial, DECAL_Y } from './ground';
 
 const POOL = 8;
+/** The stolen shadow's blade or bolt: announced by an event, not carried by an actor. */
+const ECHOES = 3;
+const BOLT_M = 9;
 const HAZARDS = 4;
 const HAZARD_FLASH_MS = 260;
 
@@ -94,7 +97,12 @@ export class Telegraphs {
     uniforms.uColor.value.setHex(0x7a4a22);
     return { mesh: decal(decalMaterial(FRAGMENT, uniforms), 4), uniforms, age: Infinity, delay: 0 };
   });
-  readonly meshes = [...this.slots, ...this.hazards].map((s) => s.mesh);
+  private readonly echoes = Array.from({ length: ECHOES }, () => {
+    const uniforms = createUniforms();
+    return { mesh: decal(decalMaterial(FRAGMENT, uniforms), 5), uniforms, age: Infinity, windup: 1, active: 0 };
+  });
+  readonly meshes = [...this.slots, ...this.hazards, ...this.echoes].map((s) => s.mesh);
+  private nextEcho = 0;
   private nextHazard = 0;
   private readonly from: Vec2 = { x: 0, z: 0 };
   private readonly to: Vec2 = { x: 0, z: 0 };
@@ -105,6 +113,7 @@ export class Telegraphs {
   constructor(private readonly content: ContentIndex) {}
 
   handle(event: SimEvent, height: number): void {
+    if (event.type === 'shadow:attack') return this.echo(event.pos, event.facing, event.attackId, height);
     if (event.type !== 'hazard:placed') return;
     const slot = this.hazards[this.nextHazard]!;
     this.nextHazard = (this.nextHazard + 1) % HAZARDS;
@@ -116,8 +125,33 @@ export class Telegraphs {
     slot.mesh.scale.setScalar((event.radius + 0.1) * 2);
   }
 
+  private echo(pos: Readonly<Vec2>, facing: number, attackId: string, height: number): void {
+    const slot = this.echoes[this.nextEcho]!;
+    this.nextEcho = (this.nextEcho + 1) % ECHOES;
+    const attack = this.content.attacks.has(attackId) ? this.content.attacks.get(attackId) : null;
+    const u = slot.uniforms;
+    let extent = BOLT_M;
+    if (attack?.shape.kind === 'arc') {
+      u.uShape.value = 0;
+      u.uRange.value = extent = attack.shape.range;
+      u.uSpread.value = (attack.shape.angleDeg * Math.PI) / 360;
+    } else {
+      u.uShape.value = 2;
+      u.uRange.value = BOLT_M;
+      u.uSpread.value = 0.09;
+    }
+    u.uExtent.value = extent + 0.1;
+    slot.age = 0;
+    slot.windup = attack?.windupMs ?? 250;
+    slot.active = Math.max(120, attack?.activeMs ?? 0);
+    slot.mesh.position.set(pos.x, height + DECAL_Y + 0.004, pos.z);
+    slot.mesh.rotation.y = facing;
+    slot.mesh.scale.setScalar((extent + 0.1) * 2);
+  }
+
   clear(): void {
     for (const slot of this.hazards) slot.age = Infinity;
+    for (const slot of this.echoes) slot.age = Infinity;
   }
 
   update(view: WorldView, alpha: number, dtMs: number): void {
@@ -129,6 +163,15 @@ export class Telegraphs {
       slot.uniforms.uFill.value = Math.min(1, slot.age / Math.max(1, slot.delay));
       slot.uniforms.uFlash.value = after >= 0 ? this.flashScale : 0;
       slot.uniforms.uAlpha.value = after >= 0 ? 1 - after / HAZARD_FLASH_MS : Math.min(1, slot.age / 90);
+    }
+    for (const slot of this.echoes) {
+      slot.age += dtMs;
+      const after = slot.age - slot.windup;
+      slot.mesh.visible = after < slot.active + HAZARD_FLASH_MS;
+      if (!slot.mesh.visible) continue;
+      slot.uniforms.uFill.value = Math.min(1, slot.age / Math.max(1, slot.windup));
+      slot.uniforms.uFlash.value = after >= 0 && after < slot.active ? this.flashScale : 0;
+      slot.uniforms.uAlpha.value = after >= slot.active ? Math.max(0, 1 - (after - slot.active) / HAZARD_FLASH_MS) : Math.min(1, slot.age / 90);
     }
     let used = 0;
     for (const actor of view.actors) {

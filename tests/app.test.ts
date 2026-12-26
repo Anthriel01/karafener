@@ -322,7 +322,7 @@ describe('game flow', () => {
     expect(shown.at(-1)).toMatchObject({ screen: 'ending', stats: { deaths: 0 } });
     expect(JSON.parse(map.get(SAVE_KEY)!).run.profile.completed).toBe(true);
     game.onQuit();
-    expect(shown.at(-1)).toEqual({ screen: 'title', canContinue: false });
+    expect(shown.at(-1)).toEqual({ screen: 'title', canContinue: false, finished: true });
   });
 
   it('applies and stores settings', () => {

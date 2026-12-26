@@ -34,6 +34,7 @@ export function endingScreen(model: ModelOf<'ending'>, callbacks: UiCallbacks): 
       el(
         'nav',
         'menu inline',
+        ...(model.newNight ? [button('item', t('menu.newNight'), () => callbacks.onNewNight())] : []),
         button('item', t('menu.quit'), () => callbacks.onQuit()),
         button('item', t('menu.credits'), () => callbacks.onOpenCredits()),
       ),

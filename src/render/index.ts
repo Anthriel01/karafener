@@ -136,7 +136,7 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
     characters = new CharacterLayer(content, assets, patcher, sets);
     const arrow = assets.models.get('hero')!.getObjectByName('prop_arrow')!.children[0]!.clone(true);
     arrow.scale.multiplyScalar(0.8);
-    vfx = new Vfx(content, grid.uniforms, arrow, createLanternProp(assets.lantern, patcher));
+    vfx = new Vfx(content, grid.uniforms, arrow, createLanternProp(assets.lantern, patcher), assets);
     scene.add(characters.root, vfx.root);
     applyOptions();
     needsCompile = true;
@@ -207,7 +207,7 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
       if (characters && vfx) {
         characters.update(view, alpha, dtMs);
         characters.flamePosition(lantern);
-        vfx.update({ view, alpha, dtMs, feet, lantern, forward: camera.forward });
+        vfx.update({ view, alpha, dtMs, feet, lantern, forward: camera.forward, scenery: environment?.root ?? null, figures: characters });
       }
       if (needsCompile) {
         needsCompile = false;

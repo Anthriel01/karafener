@@ -256,8 +256,9 @@ export class BossBot {
       const corner = { x: 1.2, z: size.d - 1.2 };
       return this.walk(view, corner, cmd);
     }
-    if (this.style.stance === 'circle') {
-      const c = { x: 7.4, z: 8 };
+    const pillar = this.geo.level.blockers.find((b) => b.height === 'high')?.rect;
+    if (this.style.stance === 'circle' && pillar) {
+      const c = { x: pillar.x + pillar.w / 2, z: pillar.z + pillar.d / 2 };
       const behind = along(c, dirTo(boss.pos, c), 2);
       return this.walk(view, behind, cmd);
     }

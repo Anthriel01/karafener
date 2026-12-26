@@ -4,8 +4,10 @@
  */
 export const DEATH = {
   totalMs: 2800,
+  /** A later death in the same room plays the same scene in this long. */
+  againMs: 1700,
   /** Any key skips from here on. */
-  skipAfterMs: 600,
+  skipAfterMs: 400,
   /** The world turns heavy: the sim crawls until here. */
   slowUntilMs: 450,
   slowRate: 0.25,

@@ -1,3 +1,5 @@
+import type { CosmeticSlot } from '../content/cosmetics';
+import type { DifficultyId, ShiftId } from '../content/modifiers';
 import type { Locale } from '../content/strings';
 import type { SimEvent } from '../sim/contracts/events';
 import type { RoomSeals, SealId } from '../sim/contracts/seals';
@@ -7,6 +9,10 @@ import type { WorldView } from '../sim/contracts/view';
 export type ScreenName =
   | 'opening'
   | 'bossCard'
+  | 'zone'
+  | 'shades'
+  | 'hideout'
+  | 'daily'
   | 'title'
   | 'playing'
   | 'upgrade' | 'paused' | 'dead' | 'ending' | 'settings' | 'credits';
@@ -23,6 +29,40 @@ export interface Settings {
   reduceFlashes: boolean;
   /** What Shift does; C always toggles. */
   sneakMode: 'hold' | 'toggle';
+  difficulty: DifficultyId;
+}
+
+/** What the player is holding: decides which keys are named on screen. */
+export type InputDevice = 'keys' | 'pad';
+/** A menu step from a gamepad (the keyboard goes through the DOM). */
+export type PadAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back';
+
+export type LedgerTab = 'names' | 'looks' | 'seals' | 'shifts';
+
+export interface LookModel {
+  id: string;
+  slot: CosmeticSlot;
+  color: number;
+  owned: boolean;
+  worn: boolean;
+  /** How it is earned. */
+  deed: string;
+}
+
+export interface LedgerModel {
+  tabs: readonly LedgerTab[];
+  /** The page to open on; otherwise the one last read. */
+  tab?: LedgerTab;
+  /** The wall: a name, or `null` where it has not been found yet. */
+  names: readonly (string | null)[];
+  looks: readonly LookModel[];
+  chests: number;
+  /** Looks a chest can still give: each at 1 in this many. */
+  pool: number;
+  /** The look the last chest gave. */
+  drawn: string | null;
+  rooms: readonly RoomSealsModel[];
+  shifts: readonly { id: ShiftId; on: boolean }[];
 }
 
 export interface UpgradeCard {
@@ -44,20 +84,32 @@ export interface RoomSealsModel {
   name: string;
   offered: readonly SealId[];
   earned: readonly SealId[];
+  /** Conditions the room has been finished under. */
+  marks?: readonly ShiftId[];
 }
 
 /** What each screen needs to draw itself. */
 export type ScreenModel =
-  | { screen: 'title'; canContinue: boolean }
+  | { screen: 'title'; canContinue: boolean; finished?: boolean; daily?: boolean }
   | { screen: 'opening' }
   | { screen: 'bossCard'; id: string; name: string }
+  | { screen: 'zone'; art: string; name: string }
+  | { screen: 'shades' }
+  | ({ screen: 'hideout' } & LedgerModel)
+  | { screen: 'daily'; room: string; shifts: readonly ShiftId[]; line: string | null }
   | { screen: 'playing' }
-  | { screen: 'paused'; roomName: string; cards: readonly UpgradeCard[]; seals: RoomSeals }
+  | { screen: 'paused'; roomName: string; cards: readonly UpgradeCard[]; seals: RoomSeals; device?: InputDevice; hideout?: boolean }
   | { screen: 'settings'; settings: Readonly<Settings> }
   | { screen: 'credits' }
   | { screen: 'upgrade'; cards: readonly UpgradeCard[] }
   | { screen: 'dead' }
-  | { screen: 'ending'; stats: EndingStats; rooms: readonly RoomSealsModel[] };
+  | { screen: 'ending'; stats: EndingStats; rooms: readonly RoomSealsModel[]; newNight?: boolean };
+
+/** A key hint for what the hero stands next to (a station of the hideout). */
+export interface KeyAction {
+  key: string;
+  label: string;
+}
 
 export interface RoomInfo {
   /** Boss health left at the best earlier try, 0..1; a notch on the bar. */
@@ -100,6 +152,15 @@ export interface UiCallbacks {
   onSettings(patch: Partial<Settings>): void;
   onExportTelemetry(): void;
   onSound(id: UiSoundId): void;
+  onOpenPages(): void;
+  onOpenHideout(): void;
+  onWear(slot: CosmeticSlot, id: string | null): void;
+  onOpenChest(): void;
+  onShift(id: ShiftId, on: boolean): void;
+  onDaily(): void;
+  onStartDaily(): void;
+  onCopyDaily(): void;
+  onNewNight(): void;
 }
 
 export interface Ui {
@@ -112,5 +173,11 @@ export interface Ui {
   /** Time into the opening or the boss card. */
   updateCinematic?(ms: number): void;
   updateBarks?(bubbles: readonly SpeechBubble[]): void;
+  setDevice?(device: InputDevice): void;
+  /** The thing within reach, or `null`. */
+  setAction?(action: KeyAction | null): void;
+  /** The colour of the lantern's glass in the corner; `null` for the plain one. */
+  setGlass?(color: number | null): void;
+  pad?(action: PadAction): void;
   dispose(): void;
 }

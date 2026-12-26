@@ -26,7 +26,7 @@ async function bundle(): Promise<URL> {
   return pathToFileURL(resolve(outDir, 'worker.mjs'));
 }
 
-export async function createPool(size = Math.max(1, availableParallelism() - 2)) {
+export async function createPool(size = Math.max(1, Math.min(6, availableParallelism() - 2))) {
   const url = await bundle();
   const workers = Array.from({ length: size }, () => new Worker(url));
   return {

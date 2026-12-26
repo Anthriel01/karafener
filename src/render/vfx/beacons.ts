@@ -4,6 +4,7 @@
  */
 import { AdditiveBlending, Color, Group, Sprite, SpriteMaterial, type Object3D, type ShaderMaterial } from 'three';
 import { lerp } from '../../core/math';
+import type { ContentIndex } from '../../sim/contracts/content';
 import type { WorldView } from '../../sim/contracts/view';
 import { decal, decalMaterial, DECAL_Y } from './ground';
 import { glowTexture } from './textures';
@@ -47,7 +48,10 @@ export class Beacons {
   private readonly kindling = Array.from({ length: KINDLING }, () => glow(0xffb04a));
   private time = 0;
 
-  constructor(lanternProp: Object3D) {
+  constructor(
+    private readonly content: ContentIndex,
+    lanternProp: Object3D,
+  ) {
     for (let i = 0; i < LANTERNS; i++) {
       const group = new Group();
       const prop = lanternProp.clone(true);
@@ -63,13 +67,21 @@ export class Beacons {
     this.root.add(...this.rings.map((r) => r.mesh), ...this.kindling);
   }
 
+  /** A walking light is in its bearer's hand (`carried`), not lying on the floor. */
+  private carried(view: WorldView, pos: Readonly<{ x: number; z: number }>): boolean {
+    for (const a of view.actors) {
+      if (a.alive && this.content.actorDef(a.defId).handlamp && Math.hypot(a.pos.x - pos.x, a.pos.z - pos.z) < 0.15) return true;
+    }
+    return false;
+  }
+
   update(view: WorldView, alpha: number, dtMs: number): void {
     this.time += dtMs / 1000;
     const floor = view.player.height;
 
     let lantern = 0;
     for (const pool of view.lightPools) {
-      if (pool.source !== 'handlamp') continue;
+      if (pool.source !== 'handlamp' || this.carried(view, pool.pos)) continue;
       const slot = this.lanterns[lantern];
       if (!slot) break;
       lantern++;

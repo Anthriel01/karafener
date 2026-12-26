@@ -1,6 +1,7 @@
 /** Owner: engineer D. DOM binding for InputState; the app supplies the screen → ground projection. */
 import type { PlayerCommand } from '../sim/contracts/input';
 import type { Vec2 } from '../sim/contracts/types';
+import { heldButtons, menuPresses, padActive, padState, readPad, type PadPress } from './gamepad';
 import { BOUND_CODES, InputState } from './InputState';
 
 export interface InputOptions {
@@ -12,6 +13,8 @@ export interface InputOptions {
   onPause(): void;
   /** Window lost focus. */
   onBlur(): void;
+  /** Where the hero stands: a gamepad aims from there. */
+  playerPos?(): Vec2;
 }
 
 export interface InputSource {
@@ -23,6 +26,10 @@ export interface InputSource {
   /** Forget everything, including the sneak toggle (new run). */
   reset(): void;
   dispose(): void;
+  /** Once per frame: new gamepad presses, for menus and pausing. */
+  poll?(): PadPress[];
+  /** What was touched last. */
+  readonly device?: 'keys' | 'pad';
 }
 
 export function createInput(options: InputOptions): InputSource {
@@ -31,10 +38,17 @@ export function createInput(options: InputOptions): InputSource {
   const listen = { signal: abort.signal };
   const pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   let enabled = false;
+  let device: 'keys' | 'pad' = 'keys';
+  let toggles = false;
+  let padSneak = false;
+  let buttons = new Set<number>();
+  let menuHeld = new Set<string>();
+  const heading = { x: 0, z: 1 };
 
   window.addEventListener(
     'keydown',
     (e) => {
+      if (e.isTrusted) device = 'keys';
       // Never swallow browser shortcuts.
       if (e.ctrlKey || e.metaKey || e.altKey || !BOUND_CODES.has(e.code)) return;
       // A key that just closed a picture or the death moment is spent.
@@ -55,6 +69,7 @@ export function createInput(options: InputOptions): InputSource {
   options.surface.addEventListener(
     'mousedown',
     (e) => {
+      device = 'keys';
       if (!enabled) return;
       e.preventDefault();
       state.press(`Mouse${e.button}`);
@@ -65,6 +80,7 @@ export function createInput(options: InputOptions): InputSource {
   window.addEventListener(
     'mousemove',
     (e) => {
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) device = 'keys';
       pointer.x = e.clientX;
       pointer.y = e.clientY;
     },
@@ -80,14 +96,58 @@ export function createInput(options: InputOptions): InputSource {
     listen,
   );
 
+  /** Keys and mouse, with the pad laid over them. */
+  function sample(): PlayerCommand {
+    const keys = state.sample(options.screenToGround(pointer.x, pointer.y), options.cameraYawDeg);
+    const pad = readPad();
+    if (!pad || !options.playerPos) return keys;
+    const next = padState(pad, buttons, options.playerPos(), heading, options.cameraYawDeg);
+    if (toggles && next.sneakDown && !buttons.has(6)) padSneak = !padSneak;
+    buttons = heldButtons(pad);
+    if (device !== 'pad') return keys;
+    return {
+      move: next.move,
+      aim: next.aim,
+      sneak: keys.sneak || (toggles ? padSneak : next.sneakDown),
+      attack: keys.attack || next.attack,
+      shoot: keys.shoot || next.shoot,
+      absorb: keys.absorb || next.absorb,
+      cancel: keys.cancel || next.cancel,
+      dash: keys.dash || next.dash,
+      mend: keys.mend || next.mend,
+      interact: keys.interact || next.interact,
+    };
+  }
+
   return {
-    sample: () => state.sample(options.screenToGround(pointer.x, pointer.y), options.cameraYawDeg),
+    sample,
+    poll() {
+      const pad = readPad();
+      if (!pad) return [];
+      if (padActive(pad)) device = 'pad';
+      const { presses, now } = menuPresses(pad, menuHeld);
+      menuHeld = now;
+      return presses;
+    },
+    get device() {
+      return device;
+    },
     setEnabled(value) {
       enabled = value;
       state.clear();
+      // A button that chose a menu row is not also a blow in the room.
+      const pad = readPad();
+      buttons = pad ? heldButtons(pad) : new Set();
     },
-    setSneakToggle: (toggle) => state.setShiftToggles(toggle),
-    reset: () => state.reset(),
+    setSneakToggle(toggle) {
+      toggles = toggle;
+      padSneak = false;
+      state.setShiftToggles(toggle);
+    },
+    reset() {
+      padSneak = false;
+      state.reset();
+    },
     dispose: () => abort.abort(),
   };
 }

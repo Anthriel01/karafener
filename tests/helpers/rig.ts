@@ -42,6 +42,8 @@ export interface RigOptions {
   level?: Partial<LevelDef>;
   profile?: Partial<PlayerProfile>;
   seed?: number;
+  /** Feature systems a test needs on top (sound, zemheri); they run after the projectiles. */
+  extra?: System[];
 }
 
 export const PLAYER_START: Vec2 = { x: 10, z: 10 };
@@ -111,6 +113,7 @@ export function createRig(options: RigOptions = {}) {
     createCombatSystem(),
     createMovementSystem(),
     createProjectileSystem(),
+    ...(options.extra ?? []),
     paint,
     createProgressionSystem(),
   ];

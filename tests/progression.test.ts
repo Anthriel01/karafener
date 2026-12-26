@@ -129,7 +129,7 @@ describe('checkpoints and death shadows', () => {
     rig.player.mendCharges = 1;
     rig.run(10, { move: { x: 0, z: 1 } });
     expect(rig.of('checkpoint:reached')).toHaveLength(1);
-    expect(rig.player.mendCharges).toBe(4);
+    expect(rig.player.mendCharges).toBe(content.balance.mend.chargesPerRest);
     expect(die(rig).checkpoint).toEqual({ levelId: 'fixture', checkpointId: 'gate' });
   });
 
@@ -142,24 +142,28 @@ describe('checkpoints and death shadows', () => {
     const profile = die(rig);
     expect(profile.deaths).toBe(1);
     expect(profile.echoes).toHaveLength(1);
-    expect(profile.echoes[0]).toMatchObject({ pos: PLAYER_START, embers: 1, mendCharges: 0 });
+    expect(profile.echoes[0]).toMatchObject({ pos: PLAYER_START, embers: content.balance.progression.echo.embers, mendCharges: 0 });
   });
 
-  it('keeps at most three, and gives a mend charge in a boss room', () => {
+  it('keeps at most a stack of them, and gives mend charges in a boss room', () => {
+    const { maxStacked, bossMendCharges, embers } = content.balance.progression.echo;
     let profile = createProfile();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < maxStacked + 2; i++) {
       const rig = createRig({ level: { spawns: [guardAhead(12, 'b', 'kandilci')] }, profile });
       profile = die(rig);
     }
-    expect(profile.echoes.map((e) => e.id)).toEqual(['echo:fixture:3', 'echo:fixture:4', 'echo:fixture:5']);
-    expect(profile.echoes[0]?.mendCharges).toBe(1);
+    expect(profile.echoes.map((e) => e.id)).toEqual(Array.from({ length: maxStacked }, (_, i) => `echo:fixture:${i + 3}`));
+    expect(profile.echoes[0]?.mendCharges).toBe(bossMendCharges);
 
     const back = createRig({ level: { spawns: [guardAhead(12, 'b', 'kandilci')] }, profile });
     const echo = back.world.echoes[0]!;
     back.run(3, { absorb: true, aim: echo.pos });
     back.step({ aim: echo.pos });
-    expect(back.player).toMatchObject({ embers: 1, mendCharges: 5 });
-    expect(back.world.services.progression.snapshotProfile(back.world).echoes).toHaveLength(2);
+    expect(back.player).toMatchObject({
+      embers: Math.min(embers, back.player.emberCap),
+      mendCharges: content.balance.mend.chargesPerRest + bossMendCharges,
+    });
+    expect(back.world.services.progression.snapshotProfile(back.world).echoes).toHaveLength(maxStacked - 1);
   });
 
   it('clears the shadows on victory', () => {
@@ -192,14 +196,22 @@ describe('upgrade cards', () => {
     ['son-nefes', 1, { traits: ['last-breath'] }],
     ['yankili-ok', 1, { traits: ['echo-arrow'] }],
     ['cift-adim', 1, { dashStaminaCost: 25 }],
-    ['sicak-el', 1, { mendHoldMs: 800, traits: ['quiet-mend'] }],
+    ['sicak-el', 1, { mendHoldMs: Math.round((content.balance.mend.holdMs * 2) / 3), traits: ['quiet-mend'] }],
     ['karanlik-dis', 1, { traits: ['dark-bite'] }],
     ['kuru-fitil', 1, { traits: ['dry-wick'] }],
     ['ince-taban', 1, { sneakSpeed: base.sneakSpeed * 1.2 }],
     ['koz-soken', 1, { traits: ['ember-breaker'] }],
+    ['agir-perde', 1, { curtainNoiseMultiplier: 0 }],
+    ['kor-elek', 1, { handlampEmberBonus: 1 }],
+    ['keten-taban', 1, { traits: ['keten-taban'] }],
+    ['ip-ustasi', 1, { ropeNoiseMultiplier: 0.5 }],
+    ['kis-nefesi', 1, { traits: ['kis-nefesi'] }],
+    ['yanki', 1, { traits: ['yanki'] }],
+    ['ince-is', 1, { traits: ['ince-is'] }],
+    ['golge-kini', 1, { echoMendBonus: 1 }],
   ];
 
-  it('are exactly the fourteen of the specification', () => {
+  it('are exactly the fourteen of the specification and the eight of V1-V3', () => {
     expect(content.upgrades.all().map((c) => c.id)).toEqual(cards.map(([id]) => id).sort());
     for (const card of content.upgrades.all()) expect(card.name && card.text).toBeTruthy();
   });
@@ -251,13 +263,13 @@ describe('upgrade cards', () => {
     expect(rig.player.stamina).toBe(75);
   });
 
-  it('sicak-el mends in 0.8 s without lighting you up', () => {
+  it('sicak-el mends in two thirds of the time without lighting you up', () => {
     const rig = owning('sicak-el');
-    Object.assign(rig.player, { hp: 50, embers: 1 });
+    Object.assign(rig.player, { hp: 30, embers: 1 });
     rig.run(10, { mend: true });
     expect(rig.player.band).toBe(0);
-    rig.run(ticks(800) - 9, { mend: true });
-    expect(rig.player.hp).toBe(75);
+    rig.run(ticks(rig.player.stats.mendHoldMs) - 9, { mend: true });
+    expect(rig.player.hp).toBe(30 + content.balance.mend.heal);
   });
 
   it('karanlik-dis adds 30% to the first blade from the dark, every 5 s', () => {

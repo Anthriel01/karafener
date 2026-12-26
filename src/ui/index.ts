@@ -3,19 +3,23 @@ import './styles/base.css';
 import './styles/screens.css';
 import './styles/hud.css';
 import './styles/moments.css';
+import './styles/ledger.css';
 import type { ContentIndex } from '../sim/contracts/content';
 import { createBarkLayer } from './barks';
 import { createHud } from './hud';
-import { bossCardScreen, openingScreen, type CinematicScreen } from './screens/cinematic';
+import { bossCardScreen, openingScreen, shadesScreen, zoneScreen, type CinematicScreen } from './screens/cinematic';
 import { creditsScreen } from './screens/credits';
+import { dailyScreen } from './screens/daily';
 import { deathScreen, type DeathScreen } from './screens/death';
 import { endingScreen } from './screens/ending';
+import { hideoutScreen } from './screens/hideout';
 import { pauseScreen } from './screens/pause';
 import { settingsScreen } from './screens/settings';
 import { titleScreen } from './screens/title';
 import type { Screen } from './screens/types';
 import { upgradeScreen } from './screens/upgrade';
 import { createExitStamps } from './stamps';
+import { padMenu } from './padMenu';
 import type { ScreenModel, Ui, UiCallbacks } from './types';
 
 export type * from './types';
@@ -44,6 +48,14 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
         return (cinematic = openingScreen(callbacks));
       case 'bossCard':
         return (cinematic = bossCardScreen(model, callbacks));
+      case 'zone':
+        return (cinematic = zoneScreen(model, callbacks));
+      case 'shades':
+        return (cinematic = shadesScreen(callbacks));
+      case 'hideout':
+        return hideoutScreen(model, callbacks);
+      case 'daily':
+        return dailyScreen(model, callbacks);
       case 'paused':
         return pauseScreen(model, callbacks);
       case 'settings':
@@ -62,7 +74,9 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
   }
 
   /** Menu buttons of the current screen, in reading order. */
-  const items = () => [...(screen?.element.querySelectorAll<HTMLElement>('.item, .choice, .toggle, input') ?? [])];
+  const items = () => [
+    ...(screen?.element.querySelectorAll<HTMLElement>('.item, .choice, .toggle, .look, input') ?? []),
+  ];
 
   window.addEventListener(
     'keydown',
@@ -116,7 +130,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
         if (model.screen !== 'dead' && model.screen !== 'upgrade' && !cinematic) {
           items()[Math.max(0, focused)]?.focus({ preventScroll: true });
         }
-      } else if (from === 'title' || from === 'opening' || from === 'bossCard') {
+      } else if (from === 'title' || from === 'opening' || from === 'bossCard' || from === 'zone') {
         // Come out of the dark instead of cutting to the room.
         veil('veil');
       } else if (from === 'dead') {
@@ -143,6 +157,12 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
     },
     updateCinematic: (ms) => cinematic?.update(ms),
     updateBarks: (bubbles) => barks.update(bubbles, () => hud.rects()),
+    setDevice: (device) => hud.setDevice(device),
+    setAction: (action) => hud.setAction(action),
+    setGlass: (color) => hud.setGlass(color),
+    pad(action) {
+      if (screen) padMenu(action, items(), callbacks);
+    },
     dispose() {
       abort.abort();
       screen?.element.remove();

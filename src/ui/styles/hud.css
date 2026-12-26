@@ -74,6 +74,27 @@
   /* Empty sockets are faint ash. */
   background: rgb(217 205 180 / 30%);
 }
+/* A worn glass colours the panes until the third ember: then the flame's saffron wins. */
+.lantern[data-glass]:not([data-band='2'], .exposed) .lantern-pane::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--glass);
+  mix-blend-mode: color;
+}
+.lantern[data-glass][data-band='0'] .lantern-pane {
+  opacity: 0.55;
+}
+.lantern[data-glass][data-band='0'] .lantern-glass {
+  filter: brightness(2.6);
+}
+/* The full lantern's dull beat (`--beat` 1 → 0 within each), stilled after a while. */
+.lantern .lantern-pane {
+  filter: brightness(calc(1 - 0.45 * var(--beat, 0)));
+}
+:root[data-reduce-flashes='true'] .lantern .lantern-pane {
+  filter: none;
+}
 /* Live coal is whiter than the glass around it. */
 .ember.full {
   background: #3a1a08;

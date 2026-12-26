@@ -2,13 +2,14 @@
  * In-game readouts. The writing rule (DESIGN §11): the lantern, the foot ring, sound and icons say
  * what is going on; the only words are the room's and the boss's names and a key hint.
  */
+import { LANTERN_PULSE } from '../content/cinematics';
 import { tMaybe } from '../content/strings';
 import type { ContentIndex } from '../sim/contracts/content';
 import type { WorldView } from '../sim/contracts/view';
 import { el, setText } from './dom';
 import { crackPaths, onLastWick, wickFills, wickMark } from './hudModel';
 import { createLantern } from './lantern';
-import type { RoomInfo } from './types';
+import type { InputDevice, KeyAction, RoomInfo } from './types';
 
 const HEALTH_W = 220;
 const HEALTH_H = 14;
@@ -22,6 +23,10 @@ export interface Hud {
   elements: HTMLElement[];
   setMode(mode: HudMode): void;
   update(view: WorldView, frameMs: number): void;
+  /** Names the keys of what the player is holding. */
+  setDevice(device: InputDevice): void;
+  setAction(action: KeyAction | null): void;
+  setGlass(color: number | null): void;
   enterRoom(name: string, info?: RoomInfo): void;
   /** The end of the death moment takes the bar with it. */
   fadeOut(amount: number): void;
@@ -72,6 +77,10 @@ export function createHud(content: ContentIndex): Hud {
   let tallyState = '';
   let roomMs = 0;
   let info: RoomInfo | undefined;
+  let device: InputDevice = 'keys';
+  let action: KeyAction | null = null;
+  /** How long the lantern has been full. */
+  let fullMs = 0;
 
   function updateBoss(view: WorldView): void {
     const actor = view.actors.find((a) => a.isBoss && a.alive);
@@ -104,10 +113,23 @@ export function createHud(content: ContentIndex): Hud {
     const inside = view.level.hints?.find(
       (h) => pos.x >= h.rect.x && pos.x <= h.rect.x + h.rect.w && pos.z >= h.rect.z && pos.z <= h.rect.z + h.rect.d,
     );
-    hint.hidden = !inside || (info?.usedKeys.has(inside.key) ?? false);
-    if (!inside || hint.hidden) return;
-    setText(hintKey, tMaybe(`key.${inside.key}`) ?? inside.key);
-    setText(hintText, tMaybe(`hint.${inside.key}`) ?? inside.text);
+    const taught = inside && !(info?.usedKeys.has(inside.key) ?? false) ? inside : null;
+    const shown = taught
+      ? { key: taught.key, label: tMaybe(`hint.${taught.key}`) ?? taught.text }
+      : action;
+    hint.hidden = !shown;
+    if (!shown) return;
+    setText(hintKey, tMaybe(device === 'pad' ? `key.pad.${shown.key}` : `key.${shown.key}`) ?? shown.key);
+    setText(hintText, shown.label);
+  }
+
+  /** A full lantern's glass beats dully for a while, then holds still. */
+  function pulse(full: boolean, frameMs: number): void {
+    fullMs = full ? fullMs + frameMs : 0;
+    const beating = full && fullMs < LANTERN_PULSE.forMs;
+    const phase = beating ? (fullMs % LANTERN_PULSE.beatMs) / LANTERN_PULSE.beatMs : 1;
+    const glow = beating ? Math.max(0, 1 - phase * 2.2) : 0;
+    lantern.elements[1]!.style.setProperty('--beat', glow.toFixed(3));
   }
 
   return {
@@ -123,6 +145,7 @@ export function createHud(content: ContentIndex): Hud {
     update(view, frameMs) {
       const p = view.player;
       lantern.update(p);
+      pulse(mode === 'on' && p.lanternExposed, frameMs);
 
       const tallyNext = `${p.mendCharges}/${p.mendChargesMax}`;
       if (tallyNext !== tallyState) {
@@ -148,6 +171,13 @@ export function createHud(content: ContentIndex): Hud {
       updateBoss(view);
       updateHint(view);
     },
+    setDevice(next) {
+      device = next;
+    },
+    setAction(next) {
+      action = next;
+    },
+    setGlass: (color) => lantern.setGlass(color),
     enterRoom(name, next) {
       info = next;
       setText(room, name);

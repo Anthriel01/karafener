@@ -1,8 +1,9 @@
 /**
- * The opening and the boss card (content/cinematics.ts). Pictures only, apart from the boss's name.
+ * The opening, the boss card and a district's picture (content/cinematics.ts). Pictures only, apart
+ * from a name; and the shadows' return, which is played by the world behind a clear sheet.
  * Their files are requested when the screen is built, never before.
  */
-import { OPENING } from '../../content/cinematics';
+import { BOSS_NAME_SIDE, OPENING, STILL_CARDS } from '../../content/cinematics';
 import { art, el } from '../dom';
 import type { UiCallbacks } from '../types';
 import type { ModelOf, Screen } from './types';
@@ -51,6 +52,22 @@ export function openingScreen(callbacks: UiCallbacks): CinematicScreen {
 }
 
 export function bossCardScreen(model: ModelOf<'bossCard'>, callbacks: UiCallbacks): CinematicScreen {
-  const shot = clip('shot on', `boss-${model.id}`, true);
-  return { ...cinematic(callbacks, shot, el('h2', 'card-name', model.name)), update() {} };
+  const still = STILL_CARDS.includes(model.id);
+  const shot = still ? art('shot on', `art/motion/boss-${model.id}-poster.jpg`) : clip('shot on', `boss-${model.id}`, true);
+  // The name sits in the painting's dark third.
+  const name = el('h2', `card-name ${BOSS_NAME_SIDE[model.id] ?? 'left'}`, model.name);
+  const screen = { ...cinematic(callbacks, shot, name), update() {} };
+  screen.element.classList.add(`card-${model.id}`);
+  return screen;
+}
+
+export function zoneScreen(model: ModelOf<'zone'>, callbacks: UiCallbacks): CinematicScreen {
+  const shot = art('shot on', model.art);
+  return { ...cinematic(callbacks, shot, el('h2', 'zone-name', model.name)), update() {} };
+}
+
+export function shadesScreen(callbacks: UiCallbacks): CinematicScreen {
+  const screen = { ...cinematic(callbacks), update() {} };
+  screen.element.classList.add('clear');
+  return screen;
 }

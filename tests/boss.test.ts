@@ -62,7 +62,7 @@ function order(rig: Rig, attackId: string, n: number): void {
 /**
  * Every ember the arena can hand out in a five minute fight: a full lantern with both capacity cards,
  * each brazier flame and relight, every thrown lantern at its fastest rate and a full stack of death
- * shadows. The burning boss is left out: it only burns below 30 % hp, which bolts cannot reach alone.
+ * shadows. Counted as if every bolt landed in the dark, which the burning boss never allows.
  */
 function embersInFiveMinutes(): number {
   const { lantern, progression } = content.balance;
@@ -80,7 +80,7 @@ function embersInFiveMinutes(): number {
 describe('arrows', () => {
   it('can never finish the boss on their own', () => {
     const best = content.balance.arrow.maxDamage * (content.bosses.get('kandilci').projectileDamageMultiplier ?? 1);
-    expect(embersInFiveMinutes() * best).toBeLessThan(0.6 * b.hp);
+    expect(embersInFiveMinutes() * best).toBeLessThan(b.hp);
   });
 
   it('are weakened against it', () => {
@@ -93,11 +93,11 @@ describe('arrows', () => {
 });
 
 describe('health', () => {
-  it('takes a quarter damage in light', () => {
+  it('takes a tenth of the damage in light', () => {
     const rig = fight(1.5);
     rig.light(2);
     hit(rig, 20);
-    expect(rig.actor().hp).toBe(995);
+    expect(rig.actor().hp).toBeCloseTo(b.hp - 20 * b.litDamageMultiplier);
   });
 
   it('is locked at each threshold, so no burst skips a phase', () => {
@@ -105,11 +105,11 @@ describe('health', () => {
     rig.step();
     hit(rig, 999);
     hit(rig, 999);
-    expect(rig.actor().hp).toBeCloseTo(660);
+    expect(rig.actor().hp).toBeCloseTo(b.hp * b.phaseThresholds[0]!);
     rig.step();
     expect(rig.actor().phase).toBe(1);
     hit(rig, 999);
-    expect(rig.actor().hp).toBeCloseTo(300);
+    expect(rig.actor().hp).toBeCloseTo(b.hp * b.phaseThresholds[1]!);
     rig.step();
     expect(rig.actor().phase).toBe(2);
     hit(rig, 999);
@@ -136,7 +136,7 @@ describe('attack selection', () => {
     const rig = fight(2);
     order(rig, 'kandilci-whip-lead', 150);
     expect(rig.of('attack:started').map((e) => e.attackId)).toEqual(['kandilci-whip-lead', 'kandilci-whip']);
-    expect(rig.player.hp).toBe(100 - 36);
+    expect(rig.player.hp).toBe(100 - 2 * b.lightDamage);
   });
 
   it('matches the specified timings and damage', () => {
@@ -144,14 +144,15 @@ describe('attack selection', () => {
       const a = content.attacks.get(id);
       return [a.windupMs, a.activeMs, a.recoverMs, a.damage];
     };
-    expect(row('kandilci-sweep')).toEqual([620, 90, 520, 18]);
-    expect(row('kandilci-thrust')).toEqual([520, 80, 600, 18]);
-    expect(row('kandilci-whip-lead')).toEqual([480, 80, 160, 18]);
-    expect(row('kandilci-whip')).toEqual([440, 80, 700, 18]);
-    expect(row('kandilci-oil')).toEqual([500, 60, 500, 18]);
-    expect(row('kandilci-lantern')).toEqual([560, 40, 540, 18]);
-    expect(row('kandilci-ember')).toEqual([950, 100, 900, 34]);
-    expect(row('kandilci-scan')).toEqual([800, 2600, 900, 34]);
+    const { lightDamage: light, heavyDamage: heavy } = b;
+    expect(row('kandilci-sweep')).toEqual([620, 90, 520, light]);
+    expect(row('kandilci-thrust')).toEqual([520, 80, 600, light]);
+    expect(row('kandilci-whip-lead')).toEqual([480, 80, 160, light]);
+    expect(row('kandilci-whip')).toEqual([440, 80, 700, light]);
+    expect(row('kandilci-oil')).toEqual([500, 60, 500, light]);
+    expect(row('kandilci-lantern')).toEqual([560, 40, 540, light]);
+    expect(row('kandilci-ember')).toEqual([950, 100, 900, heavy]);
+    expect(row('kandilci-scan')).toEqual([800, 2600, 900, heavy]);
   });
 });
 
@@ -197,23 +198,23 @@ describe('losing the player', () => {
     expect(blind().length).toBeGreaterThan(0);
 
     hit(rig, 12);
-    expect(rig.actor().hp).toBe(1000 - 24);
+    expect(rig.actor().hp).toBe(b.hp - 24);
     rig.step();
     expect(rig.of('armor:broken')).toHaveLength(1);
     // Five seconds in which even light does not armour it.
     rig.light(2);
     hit(rig, 12);
-    expect(rig.actor().hp).toBe(1000 - 36);
+    expect(rig.actor().hp).toBe(b.hp - 36);
     rig.run(ticks(b.armorBreakMs) + 1);
     rig.light(2);
     hit(rig, 12);
-    expect(rig.actor().hp).toBe(1000 - 39);
+    expect(rig.actor().hp).toBeCloseTo(b.hp - 36 - 12 * b.litDamageMultiplier);
   });
 });
 
 describe('hazards', () => {
   it('lays oil where it last saw you, which catches 900 ms later and burns 4 s', () => {
-    for (const [stay, hp] of [[true, 82], [false, 100]] as const) {
+    for (const [stay, hp] of [[true, 100 - b.lightDamage], [false, 100]] as const) {
       const rig = fight(6);
       toPhase(rig, 1);
       calm(rig);
@@ -233,7 +234,7 @@ describe('hazards', () => {
     const rig = fight(6);
     rig.actor().lastKnown = { ...PLAYER_START };
     order(rig, 'kandilci-lantern', 90);
-    expect(rig.player.hp).toBe(82);
+    expect(rig.player.hp).toBe(100 - b.lightDamage);
     const pool = rig.world.lightPools[0]!;
     expect(pool.source).toBe('handlamp');
     expect(pool.pos.z).toBeCloseTo(PLAYER_START.z, 1);
@@ -255,7 +256,7 @@ describe('hazards', () => {
       expect(rig.of('attack:started').map((e) => e.attackId)).toEqual(['kandilci-scan']);
       return rig.player.hp;
     };
-    expect(sweep(false)).toBe(66);
+    expect(sweep(false)).toBe(100 - b.heavyDamage);
     expect(sweep(true)).toBe(100);
   });
 });

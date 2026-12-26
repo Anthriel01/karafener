@@ -20,7 +20,7 @@ export class Sparks {
     this.root.add(...this.items.map((s) => s.ribbon.mesh));
   }
 
-  burst(at: Vector3, count: number, speed: number): void {
+  burst(at: Vector3, count: number, speed: number, color = 0xffc48a): void {
     for (let i = 0; i < count; i++) {
       const spark = this.items[this.next]!;
       this.next = (this.next + 1) % POOL;
@@ -28,6 +28,7 @@ export class Sparks {
       spark.origin.copy(at);
       spark.velocity.set(Math.cos(angle), this.random() * 1.1 - 0.15, Math.sin(angle)).multiplyScalar(speed * (0.55 + this.random() * 0.7));
       spark.age = 0;
+      spark.ribbon.uniforms.uColor.value.setHex(color);
     }
   }
 

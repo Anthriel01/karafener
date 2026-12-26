@@ -20,6 +20,8 @@ export interface ProfileStats {
   above12: number;
   /** Winning fight length in seconds: median, 10th and 90th percentile. */
   length: [number, number, number];
+  /** Share of lost attempts that reached the last wick. */
+  lastWick: number;
   mends: number;
   shadows: number;
   hitRate: number;
@@ -29,7 +31,8 @@ export interface ProfileStats {
   arrowShare: number;
 }
 
-export function summarise(careers: readonly Career[]): ProfileStats {
+/** `lastWick`: the first phase index that counts as the last one. */
+export function summarise(careers: readonly Career[], lastWick = 2): ProfileStats {
   const attempts: Attempt[] = careers.flatMap((c) => c.attempts);
   const wins = attempts.filter((a) => a.won);
   const needed = careers.map((c) => c.needed);
@@ -47,6 +50,10 @@ export function summarise(careers: readonly Career[]): ProfileStats {
     above8: share(needed, (n) => n > 8),
     above12: share(needed, (n) => n > 12),
     length: [quantile(lengths, 0.5), quantile(lengths, 0.1), quantile(lengths, 0.9)],
+    lastWick: share(
+      attempts.filter((a) => !a.won),
+      (a) => a.phase >= lastWick,
+    ),
     mends: mean(attempts.map((a) => a.mends)),
     shadows: mean(attempts.map((a) => a.echoes)),
     hitRate: attempts.reduce((s, a) => s + sum(a.hits), 0) / (attempts.reduce((s, a) => s + sum(a.thrown), 0) || 1),
@@ -56,25 +63,25 @@ export function summarise(careers: readonly Career[]): ProfileStats {
   };
 }
 
-/** Where the boss stood when the player fell, by attempt number (the last row pools 6 and later). */
+/** Where the boss stood when the player fell, by attempt number (the last row pools 3 and later). */
 export interface DeathRow {
   attempt: string;
   deaths: number;
   /** Median boss hp at death, as a share of its maximum. */
   medianHp: number;
-  /** Share of these deaths in phase 1, 2 and 3. */
-  phases: [number, number, number];
+  /** Share of these deaths in each phase. */
+  phases: number[];
 }
 
-export function deathRows(careers: readonly Career[], bossHp: number): DeathRow[] {
+export function deathRows(careers: readonly Career[], bossHp: number, phaseCount = 3): DeathRow[] {
   const losses = (from: number, to: number) =>
     careers.flatMap((c) => c.attempts.slice(from, to).filter((a) => !a.won));
   const row = (attempt: string, list: Attempt[]): DeathRow => ({
     attempt,
     deaths: list.length,
     medianHp: quantile(list.map((a) => a.bossHp / bossHp), 0.5),
-    phases: [0, 1, 2].map((p) => share(list, (a) => a.phase === p)) as [number, number, number],
+    phases: Array.from({ length: phaseCount }, (_, p) => share(list, (a) => a.phase === p)),
   });
-  const rows = [0, 1, 2, 3, 4].map((i) => row(String(i + 1), losses(i, i + 1)));
-  return [...rows, row('6+', losses(5, MAX_ATTEMPTS)), row('3+', losses(2, MAX_ATTEMPTS))];
+  const rows = [0, 1].map((i) => row(String(i + 1), losses(i, i + 1)));
+  return [...rows, row('3+', losses(2, MAX_ATTEMPTS))];
 }

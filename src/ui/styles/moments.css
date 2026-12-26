@@ -85,7 +85,8 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
+  /* In the lower third: the middle belongs to whoever struck. */
+  top: 76%;
   translate: 0 -50%;
   text-align: center;
   font-family: var(--title-face);
@@ -136,14 +137,42 @@
   opacity: 1;
   animation: veil-in 600ms ease-out;
 }
+/* The Bell-Keeper's picture has a pale seam along its top edge: grown from the floor, out of frame. */
+.screen-cinematic.card-canci .shot {
+  transform: scale(1.04);
+  transform-origin: 50% 100%;
+}
+/* A boss's name, large, in the painting's dark third. */
 .card-name {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 9%;
-  text-align: center;
+  bottom: 14%;
+  max-width: 34%;
   font-family: var(--title-face);
-  font-size: calc(64 * var(--u));
-  text-shadow: var(--keyline);
+  font-weight: 400;
+  font-size: calc(128 * var(--u));
+  line-height: 1;
+  text-shadow: var(--keyline), 0 0 32px var(--ink);
   animation: veil-in 700ms ease-out;
+}
+.card-name.left {
+  left: 5%;
+}
+.card-name.right {
+  right: 5%;
+  text-align: right;
+}
+/* A district's name, where the title sits: top left, over its picture. */
+.zone-name {
+  position: absolute;
+  left: max(32px, 4vw);
+  top: max(20px, 4vh);
+  font-family: var(--title-face);
+  font-weight: 400;
+  font-size: calc(64 * var(--u));
+  text-shadow: var(--keyline), 0 0 24px var(--ink);
+  animation: veil-in 700ms ease-out;
+}
+/* The shadows' return: the world plays it; this only listens for a skip. */
+.screen-cinematic.clear {
+  background: transparent;
 }

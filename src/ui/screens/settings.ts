@@ -1,3 +1,4 @@
+import { DIFFICULTY_IDS } from '../../content/modifiers';
 import { LOCALE_NAMES, t, type StringKey } from '../../content/strings';
 import { button, el } from '../dom';
 import type { Settings, UiCallbacks } from '../types';
@@ -48,6 +49,11 @@ export function settingsScreen(model: ModelOf<'settings'>, callbacks: UiCallback
     'settings.language',
     () => LOCALE_NAMES[current.language],
     () => ({ language: current.language === 'tr' ? 'en' : 'tr' }),
+  );
+  toggle(
+    'settings.difficulty',
+    () => t(`difficulty.${current.difficulty}`),
+    () => ({ difficulty: DIFFICULTY_IDS[(DIFFICULTY_IDS.indexOf(current.difficulty) + 1) % DIFFICULTY_IDS.length]! }),
   );
   slider('master', t('settings.master'));
   slider('music', t('settings.music'));
