@@ -82,6 +82,8 @@ export type LampState = Omit<Mutable<LampView>, 'pos'> & {
   def: LampDef;
   /** Actor responsible for this lamp, if any. */
   keeperId: EntityId | null;
+  /** Relight time set when a card made this snuff harder to undo; default `def.relightMs`. */
+  relightMs?: number;
 };
 
 export type ProjectileState = Omit<Mutable<ProjectileView>, 'pos' | 'prevPos'> & {

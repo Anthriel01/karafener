@@ -50,6 +50,12 @@ export interface ActorView extends BodyView {
   readonly lastKnown: Readonly<Vec2> | null;
   /** Boss phase index; 0 for normal enemies. */
   readonly phase: number;
+  /** On fire: it is its own light source. */
+  readonly burning?: boolean;
+  /** Its light can be absorbed right now. */
+  readonly absorbable?: boolean;
+  /** A dead body that was left in shadow: nobody can find it. */
+  readonly bodyHidden?: boolean;
 }
 
 export interface PlayerView extends BodyView {
@@ -105,7 +111,8 @@ export interface ProjectileView {
   readonly stuck: boolean;
 }
 
-export type LightPoolSource = 'arrow' | 'handlamp' | 'effect';
+/** `soot` pools subtract light (shadow-step stain). */
+export type LightPoolSource = 'arrow' | 'handlamp' | 'effect' | 'soot';
 
 /** Temporary or moving light that is not a lamp. */
 export interface LightPoolView {
@@ -129,6 +136,8 @@ export interface EchoView {
 
 /** What releasing the absorb key would do right now. */
 export interface AbsorbPreview {
+  /** What would be absorbed; `lampId` is the lamp id, else `pool:<id>`, the echo id or `actor:<id>`. */
+  readonly kind: 'lamp' | 'pool' | 'echo' | 'actor';
   readonly lampId: string;
   readonly lampPos: Readonly<Vec2>;
   readonly inRange: boolean;

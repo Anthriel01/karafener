@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', 'assets/', 'docs/', 'references/', '.downloads/', 'coverage/'] },
+  { ignores: ['dist/', 'node_modules/', 'assets/', 'docs/', 'references/', '.downloads/', 'coverage/', 'tmp/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ['tools/**/*.mjs'], languageOptions: { globals: { process: 'readonly', console: 'readonly', window: 'readonly' } } },

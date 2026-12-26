@@ -1,17 +1,19 @@
 /** Owner: engineer A. Values marked provisional are not fixed by DESIGN.md. */
 import type { AlarmLadderBalance, LampBalance, LightBalance, PerceptionBalance } from '../../sim/contracts/balance';
 
+// With these four numbers a street lamp is lit out to ~4 m and has a ~0.4 m twilight rim.
 export const light: LightBalance = {
   cellSize: 0.25,
-  twilightThreshold: 0.25, // provisional
-  litThreshold: 0.75, // provisional
+  twilightThreshold: 0.15, // provisional
+  litThreshold: 0.5, // provisional
   movingLightHz: 10,
+  falloffCore: 0.65, // provisional
 };
 
 export const lamp: LampBalance = {
   wicks: 3,
   relightMs: 4000,
-  radius: 4.5, // provisional
+  radius: 4.8, // provisional
 };
 
 export const perception: PerceptionBalance = {
@@ -32,6 +34,43 @@ export const perception: PerceptionBalance = {
   uneasyMs: 8000, // provisional
   shoutRadius: 9,
   maxAttackers: 2,
+  updateHz: 10,
+  // Everything below is provisional.
+  nearM: 1.5,
+  nearMultiplier: 2,
+  farMultiplier: 0.4,
+  peripheralRate: 0.6,
+  peripheralCap: 0.6,
+  contactFillMs: 900,
+  lowCoverReach: 1.2,
+  suspiciousAt: 0.2,
+  decayPerSec: 0.35,
+  decayDelayMs: 700,
+  uneasyFill: 1.2,
+  searchingFill: 1.4,
+  footstepRadius: 4,
+  wallMuffle: 0.5,
+  noiseBump: 0.35,
+  footstepBump: 0.2,
+  noiseCap: 0.75,
+  ai: {
+    turnCalm: 3.5,
+    turnAlert: 7,
+    walkFacingDeg: 75,
+    hesitateMs: 600,
+    lookAroundMs: 2600,
+    searchPoints: 3,
+    searchRadius: 3.5,
+    flankRadius: 3,
+    tokenRestMs: 500,
+    rangedKeep: 9,
+    rangedCloseM: 3.5,
+    rangedFleeM: 3,
+    aimLockMs: 250,
+    dryWickRelightMs: 7000,
+    repathMs: 350,
+    pathsPerTick: 3,
+  },
 };
 
 export const alarmLadder: AlarmLadderBalance = {

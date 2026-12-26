@@ -1,5 +1,7 @@
 import type { PlayerProfile } from '../contracts/profile';
 import type { ProgressionService } from '../contracts/services';
+import { offerCards } from './awards';
+import { recordOf } from './record';
 import { applyStats, buildStats } from './stats';
 import { xpToNext } from './xp';
 
@@ -26,6 +28,8 @@ export function createProgressionService(): ProgressionService {
       player.xpToNext = xpToNext(profile.level, world.balance.progression);
       player.upgrades = [...profile.upgrades];
       player.mendCharges = player.stats.mendChargesPerRest;
+      // A choice left open by a reload or a room change is offered again.
+      offerCards(world);
     },
     applyUpgrade(world, upgradeId) {
       const def = world.content.upgrades.get(upgradeId);
@@ -36,14 +40,22 @@ export function createProgressionService(): ProgressionService {
       player.upgrades.push(upgradeId);
       player.pendingUpgradeChoices = [];
       applyStats(player, buildStats(world.content, player.upgrades));
+      offerCards(world);
     },
     snapshotProfile(world) {
-      return {
-        ...structuredClone(world.profile),
+      const record = recordOf(world);
+      return structuredClone({
+        ...world.profile,
         level: world.player.level,
         xp: world.player.xp,
         upgrades: [...world.player.upgrades],
-      };
+        claimedXp: [...record.claimed],
+        secrets: [...record.secrets],
+        echoes: record.echoes,
+        checkpoint: record.checkpoint,
+        deaths: record.deaths,
+        completed: record.completed,
+      });
     },
   };
 }

@@ -6,12 +6,14 @@ export interface LightBalance {
   litThreshold: number;
   /** Update rate for moving lights, Hz. */
   movingLightHz: number;
+  /** Fraction of a light's radius that stays at full strength before the smooth falloff. */
+  falloffCore: number;
 }
 
 export interface LampBalance {
   wicks: number;
   relightMs: number;
-  /** Default street lamp light radius, m. */
+  /** Default street lamp light radius (where the light reaches zero), m. */
   radius: number;
 }
 
@@ -39,6 +41,63 @@ export interface PerceptionBalance {
   uneasyMs: number;
   shoutRadius: number; // m
   maxAttackers: number;
+  /** Perception evaluations per second (suspicion itself integrates every tick). */
+  updateHz: number;
+  /** Distance multiplier of the fill rate at `nearM` and closer, and at the focus range. */
+  nearM: number;
+  nearMultiplier: number;
+  farMultiplier: number;
+  /** Peripheral vision: fill rate multiplier and the meter value it cannot exceed. */
+  peripheralRate: number;
+  peripheralCap: number;
+  /** Time to a full meter from contact alone (in the dark, within `darkContactRange`), ms. */
+  contactFillMs: number;
+  /** Sneaking behind a low blocker hides when the blocker is this close to the player, m. */
+  lowCoverReach: number;
+  /** Meter value that turns an enemy suspicious. */
+  suspiciousAt: number;
+  /** Meter decay per second, after `decayDelayMs` without sight or sound. */
+  decayPerSec: number;
+  decayDelayMs: number;
+  /** Fill multipliers for enemies that are already on edge. */
+  uneasyFill: number;
+  searchingFill: number;
+  /** A running footstep is heard within this radius, m. */
+  footstepRadius: number;
+  /** Noise radius multiplier when a high blocker is between source and ear. */
+  wallMuffle: number;
+  /** Meter added per heard noise, and the value hearing cannot exceed. */
+  noiseBump: number;
+  footstepBump: number;
+  noiseCap: number;
+  ai: AiBalance;
+}
+
+export interface AiBalance {
+  /** Turn rates, radians per second. */
+  turnCalm: number;
+  turnAlert: number;
+  /** A body only walks while it faces within this angle of its path, degrees. */
+  walkFacingDeg: number;
+  /** Pause between noticing something and walking towards it, ms. */
+  hesitateMs: number;
+  lookAroundMs: number;
+  searchPoints: number;
+  searchRadius: number; // m
+  /** Distance at which a waiting attacker circles, m. */
+  flankRadius: number;
+  /** Pause after an own attack before the same enemy takes a token again, ms. */
+  tokenRestMs: number;
+  rangedKeep: number; // m
+  rangedCloseM: number;
+  rangedFleeM: number;
+  /** The aim direction is locked for this long before the bolt leaves, ms. */
+  aimLockMs: number;
+  /** Relight time for a lamp snuffed with the dry-wick card, ms. */
+  dryWickRelightMs: number;
+  repathMs: number;
+  /** Path searches allowed per tick across all actors. */
+  pathsPerTick: number;
 }
 
 export interface AlarmLadderBalance {

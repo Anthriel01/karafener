@@ -8,6 +8,7 @@ const dagger: AttackDef = {
   lunge: 0.6,
   cooldownMs: 0,
   maxRange: 1.5,
+  parryable: true,
 };
 
 export default dagger;

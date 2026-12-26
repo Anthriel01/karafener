@@ -19,6 +19,12 @@ export interface KandilciBalance {
   loseSightMs: number;
   firstDaggerMultiplier: number;
   armorBreakMs: number;
+  /** Keeps arrows alone from ever being enough (24 embers x full draw stays under `hp`). */
+  arrowDamageMultiplier: number;
+  /** Pause between two attacks, ms. */
+  attackGapMs: number;
+  selfIgniteStaggerMs: number;
+  selfIgniteRadius: number; // m
 }
 
 export interface BossBalance {

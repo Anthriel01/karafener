@@ -1,18 +1,18 @@
-/** Timings are provisional; damage comes from DESIGN.md. */
+/** Pole swing (V0-CONTENT). */
 import type { AttackDef } from '../../sim/contracts/content';
 import { balance } from '../balance';
 
-const sweep: AttackDef = {
+const attack: AttackDef = {
   id: 'kandilci-sweep',
-  windupMs: 500,
-  activeMs: 100,
-  recoverMs: 500,
+  windupMs: 620,
+  activeMs: 90,
+  recoverMs: 520,
   damage: balance.boss.kandilci.lightDamage,
   hitstopMs: 80,
-  shape: { kind: 'arc', range: 2.4, angleDeg: 140 },
+  shape: { kind: 'arc', range: 3, angleDeg: 150 },
   cooldownMs: 1200,
-  maxRange: 2.4,
-  answer: 'dash',
+  maxRange: 3,
+  answer: 'back-or-dash-through',
 };
 
-export default sweep;
+export default attack;

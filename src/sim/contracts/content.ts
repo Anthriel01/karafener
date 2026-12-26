@@ -3,6 +3,7 @@ import type { Lookup } from '../../core/registry';
 import type { Balance } from './balance';
 import type { LevelDef } from './level';
 import type { PlayerStats } from './profile';
+import type { LightPoolSource } from './view';
 
 export type AttackShape =
   | { kind: 'arc'; range: number; angleDeg: number }
@@ -26,6 +27,14 @@ export interface AttackDef {
   parryable?: boolean;
   /** The player's correct answer; used by bots and hints. */
   answer?: string;
+  /** A shadow step may cut this attack's recovery. */
+  dashCancel?: boolean;
+  /** Attack that starts as soon as this one ends. */
+  followUp?: string;
+  /** A boss mechanic resolves the hit (and the facing); combat only runs the timeline. */
+  handledBy?: string;
+  /** Aimed attacks track their target until this long before the windup ends. */
+  aimLockMs?: number;
 }
 
 export interface VisionDef {
@@ -63,6 +72,11 @@ export interface EnemyDef {
   /** Render asset key. */
   model: string;
   blocksFrontWhenLit?: boolean;
+  /** Ordinary hits neither flinch nor interrupt it (explicit staggers still do). */
+  unflinching?: boolean;
+  noTakedown?: boolean;
+  /** Damage taken from player projectiles is multiplied by this. */
+  projectileDamageMultiplier?: number;
   /** XP paid once for neutralising or slipping past this enemy. */
   xp: number;
 }
@@ -80,6 +94,8 @@ export interface BossDef extends EnemyDef {
   phases: BossPhaseDef[];
   /** Damage taken is multiplied by this while the boss stands in lit light. */
   litDamageMultiplier: number;
+  /** Pause after an attack before the next one is chosen, ms. */
+  attackGapMs?: number;
 }
 
 export interface LampDef {
@@ -89,6 +105,8 @@ export interface LampDef {
   intensity: number;
   wicks: number;
   relightMs: number;
+  /** Embers gained by absorbing this lamp; default: PlayerStats.emberPerLamp. */
+  embers?: number;
   model: string;
 }
 
@@ -102,7 +120,9 @@ export interface ProjectileDef {
   stickMs: number;
   model: string;
   /** Light left behind; player arrows override radius/duration from PlayerStats. */
-  light?: { radius: number; intensity: number; ttlMs: number };
+  light?: { radius: number; intensity: number; ttlMs: number; source?: LightPoolSource };
+  /** Lands on its target point and damages everything this close, m. */
+  splashRadius?: number;
 }
 
 export interface AnimClipDef {

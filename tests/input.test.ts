@@ -47,4 +47,21 @@ describe('input', () => {
     input.press('ControlLeft');
     expect(input.sample({ x: 0, z: 0 }, 45).sneak).toBe(false);
   });
+
+  it('lets Shift toggle when the setting asks for it', () => {
+    const input = new InputState();
+    const sneak = () => input.sample({ x: 0, z: 0 }, 45).sneak;
+    input.setShiftToggles(true);
+    input.press('ShiftLeft');
+    input.release('ShiftLeft');
+    expect(sneak()).toBe(true);
+    input.press('ShiftLeft');
+    input.release('ShiftLeft');
+    expect(sneak()).toBe(false);
+    input.press('ShiftRight');
+    input.setShiftToggles(false);
+    expect(sneak()).toBe(true);
+    input.release('ShiftRight');
+    expect(sneak()).toBe(false);
+  });
 });

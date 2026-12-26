@@ -7,6 +7,8 @@ const dagger: AttackDef = {
   shape: { kind: 'arc', range: 1.5, angleDeg: 100 },
   cooldownMs: 0,
   maxRange: 1.5,
+  parryable: true,
+  dashCancel: true,
 };
 
 export default dagger;

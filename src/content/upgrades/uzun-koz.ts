@@ -1,9 +1,9 @@
 import type { UpgradeDef } from '../../sim/contracts/content';
 import { upgradeStrings } from '../strings/upgrades';
 
-const longEmber: UpgradeDef = {
-  id: 'long-ember',
-  ...upgradeStrings.longEmber,
+const card: UpgradeDef = {
+  id: 'uzun-koz',
+  ...upgradeStrings.uzunKoz,
   maxStacks: 1,
   apply(stats) {
     stats.arrowLightMs += 3000;
@@ -11,4 +11,4 @@ const longEmber: UpgradeDef = {
   },
 };
 
-export default longEmber;
+export default card;

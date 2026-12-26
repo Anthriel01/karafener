@@ -19,8 +19,8 @@ export interface SimEventMap {
   /** A guard registered that a lamp went out. */
   'lamp:noticed': { lampId: string; actorId: EntityId; pos: Vec2 };
   /** `power` is the draw strength 0..1. */
-  'arrow:fired': { projectileId: EntityId; ownerId: EntityId; pos: Vec2; facing: number; power: number };
-  'arrow:landed': { projectileId: EntityId; pos: Vec2; hitId: EntityId | null };
+  'arrow:fired': { projectileId: EntityId; defId: string; ownerId: EntityId; pos: Vec2; facing: number; power: number };
+  'arrow:landed': { projectileId: EntityId; defId: string; pos: Vec2; hitId: EntityId | null };
   'attack:started': { actorId: EntityId; attackId: string };
   hit: { sourceId: EntityId; targetId: EntityId; attackId: string; damage: number; pos: Vec2; heavy: boolean };
   blocked: { sourceId: EntityId; targetId: EntityId; pos: Vec2 };
@@ -45,6 +45,48 @@ export interface SimEventMap {
   'boss:phase': { actorId: EntityId; phase: number };
   'boss:mechanic': { actorId: EntityId; mechanicId: string; stage: 'start' | 'end' };
   'player:died': { pos: Vec2; byId: EntityId | null; attackId: string | null };
+  /** Something was absorbed with Q (lamps also emit `lamp:absorbed`). */
+  'ability:absorbed': { kind: 'lamp' | 'pool' | 'echo' | 'actor'; pos: Vec2; emberGain: number };
+  /** A burning body's light was taken (the boss). */
+  'actor:extinguished': { actorId: EntityId; pos: Vec2 };
+  /** A delayed ground hazard is telegraphed, then goes off. */
+  'hazard:placed': { actorId: EntityId; attackId: string; pos: Vec2; radius: number; delayMs: number };
+  'hazard:ignited': { actorId: EntityId; attackId: string; pos: Vec2; radius: number };
+  'armor:broken': { actorId: EntityId; ms: number };
+  'checkpoint:reached': { checkpointId: string; pos: Vec2 };
+  'secret:found': { secretId: string; pos: Vec2; text: string };
+
+  // ---- requests between sim modules (handled synchronously; outer layers ignore them) ----
+  'request:damage': DamageRequest;
+  'request:projectile': ProjectileRequest;
+  'request:stagger': { targetId: EntityId; ms: number };
+  /** While armed, the next dagger hit is multiplied and opens an armour gap. */
+  'request:exposure': { actorId: EntityId; armed: boolean; multiplier: number; gapMs: number };
+}
+
+export interface DamageRequest {
+  sourceId: EntityId;
+  targetId: EntityId;
+  /** AttackDef id, or a ProjectileDef id for the player's arrow. */
+  attackId: string;
+  damage: number;
+  hitstopMs: number;
+  /** `projectile` and `hazard` do not freeze the attacker. */
+  kind: 'melee' | 'projectile' | 'hazard';
+}
+
+export interface ProjectileRequest {
+  defId: string;
+  ownerId: EntityId;
+  attackId: string;
+  damage: number;
+  hitstopMs: number;
+  from: Vec2;
+  facing: number;
+  /** Draw strength 0..1. */
+  power: number;
+  /** Stop and land after this distance; default `def.maxRange`. */
+  range?: number;
 }
 
 export type SimEvent = TaggedEvent<SimEventMap>;

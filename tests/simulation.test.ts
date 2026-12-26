@@ -68,11 +68,11 @@ describe('simulation', () => {
 
   it('applies upgrades and keeps them in the profile', () => {
     const sim = create();
-    sim.applyUpgrade('long-ember');
-    expect(() => sim.applyUpgrade('long-ember')).toThrow('max stacks');
+    sim.applyUpgrade('uzun-koz');
+    expect(() => sim.applyUpgrade('uzun-koz')).toThrow('max stacks');
     const profile = sim.snapshotProfile();
-    expect(profile.upgrades).toEqual(['long-ember']);
+    expect(profile.upgrades).toEqual(['uzun-koz']);
     const next = createSimulation({ level, seed: 1, profile, content });
-    expect(next.view.player.upgrades).toEqual(['long-ember']);
+    expect(next.view.player.upgrades).toEqual(['uzun-koz']);
   });
 });

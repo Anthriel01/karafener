@@ -18,5 +18,10 @@ export const boss: BossBalance = {
     loseSightMs: 2000,
     firstDaggerMultiplier: 2,
     armorBreakMs: 5000,
+    // 60 full draw x 0.6 = 36, so 24 arrows stay below 1000 hp.
+    arrowDamageMultiplier: 0.6, // provisional
+    attackGapMs: 500, // provisional
+    selfIgniteStaggerMs: 3000, // provisional
+    selfIgniteRadius: 3.5, // provisional
   },
 };
