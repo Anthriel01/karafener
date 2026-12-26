@@ -10,6 +10,8 @@ export type BlockerHeight = 'low' | 'high';
 export interface BlockerDef {
   rect: Rect;
   height: BlockerHeight;
+  /** Environment skin that fills this rect (see content/environment). Omitted: an invisible collider. */
+  skin?: string;
 }
 
 export interface PatrolPoint {
