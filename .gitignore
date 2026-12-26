@@ -34,3 +34,6 @@ playwright-report/
 *.tmp
 tmp/
 .DS_Store
+
+# internal working notes (design, research, reviews, progress): local only
+docs/
