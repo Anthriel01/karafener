@@ -1,6 +1,9 @@
 /** Read-only view of the simulation: the only thing render, ui, audio and bots may read. */
+import type { BellView, HammerView } from './sound';
+import type { ZemheriView } from './zemheri';
+import type { ShadowStageView } from './stage';
 import type { LevelDef } from './level';
-import type { EntityId, LightBand, Vec2 } from './types';
+import type { EntityId, LightBand, Rect, Vec2 } from './types';
 
 export type Awareness = 'unaware' | 'suspicious' | 'searching' | 'startled' | 'alerted' | 'uneasy';
 export type ActionPhase = 'windup' | 'active' | 'recover' | 'loop';
@@ -52,6 +55,10 @@ export interface ActorView extends BodyView {
   readonly phase: number;
   /** On fire: it is its own light source. */
   readonly burning?: boolean;
+  /** Behind the cloth with no light behind it: not to be drawn. */
+  readonly veiled?: boolean;
+  /** A shade without light: not there to see, hear or strike. */
+  readonly dissolved?: boolean;
   /** Its light can be absorbed right now. */
   readonly absorbable?: boolean;
   /** A dead body that was left in shadow: nobody can find it. */
@@ -96,6 +103,10 @@ export interface LampView {
   readonly maxWicks: number;
   /** 0..1 while someone is relighting it. */
   readonly relightProgress: number;
+  /** Hangs on a rope that a dagger or an arrow can cut. */
+  readonly rope: boolean;
+  /** The rope is cut: out for the rest of the try. */
+  readonly cut: boolean;
 }
 
 export interface ProjectileView {
@@ -151,7 +162,8 @@ export interface AbsorbPreview {
   readonly alarmStep: number;
 }
 
-export type DetectionCause = 'light' | 'distance' | 'sound' | 'contact';
+/** `shadow`: the player's outline on a curtain gave them away. */
+export type DetectionCause = 'light' | 'distance' | 'sound' | 'contact' | 'shadow';
 
 /** The single most suspicious enemy, for the "why did they see me" line. */
 export interface DetectionView {
@@ -179,7 +191,29 @@ export interface LightFieldView {
   bandAt(p: Readonly<Vec2>): LightBand;
 }
 
+export interface ScreenView {
+  readonly id: string;
+  /** `perde` cloth (a dagger tears it), `kafes` lattice. */
+  readonly kind: 'perde' | 'kafes';
+  readonly rect: Readonly<Rect>;
+  /** Cut open: no longer stops anything. */
+  readonly torn: boolean;
+}
+
+/** The night bell of a room under the lantern law. */
+export interface CurfewView {
+  readonly bellAtMs: number;
+  readonly msToBell: number;
+  /** The final stroke has sounded: every light is suspect. */
+  readonly rung: boolean;
+  /** Right now the player is taken for a lamplighter beyond arm's reach. */
+  readonly passing: boolean;
+}
+
 export interface WorldView {
+  /** `null` where there is no lantern law. */
+  readonly curfew: CurfewView | null;
+  readonly screens: readonly ScreenView[];
   readonly tick: number;
   readonly level: LevelDef;
   readonly player: PlayerView;
@@ -192,4 +226,11 @@ export interface WorldView {
   readonly light: LightFieldView;
   readonly absorbPreview: AbsorbPreview | null;
   readonly detection: DetectionView | null;
+  /** v2: forge hammers and hanging bells (empty in other rooms). */
+  readonly hammers?: readonly HammerView[];
+  readonly bells?: readonly BellView[];
+  /** v2: the price of long darkness. */
+  readonly zemheri?: ZemheriView;
+  /** Hayalî's stage: the curtain, the lamp behind it and the stolen shadow. */
+  readonly shadowStage?: ShadowStageView;
 }

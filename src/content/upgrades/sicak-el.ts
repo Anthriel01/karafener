@@ -6,7 +6,8 @@ const card: UpgradeDef = {
   ...upgradeStrings.sicakEl,
   maxStacks: 1,
   apply(stats) {
-    stats.mendHoldMs -= 400;
+    // A third off the hold, whatever it is tuned to.
+    stats.mendHoldMs = Math.round((stats.mendHoldMs * 2) / 3);
     stats.traits.push('quiet-mend');
   },
 };

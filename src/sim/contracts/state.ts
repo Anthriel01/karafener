@@ -11,6 +11,7 @@ import type {
   LightPoolView,
   PlayerView,
   ProjectileView,
+  ScreenView,
 } from './view';
 import type { EntityId, LightBand, Vec2 } from './types';
 
@@ -103,4 +104,5 @@ export type LightPoolState = Omit<Mutable<LightPoolView>, 'pos'> & {
   /** Embers absorbing it yields; 1 when absent. */
   embers?: number;
 };
+export type ScreenState = Mutable<ScreenView>;
 export type EchoState = Omit<Mutable<EchoView>, 'pos'> & { pos: Vec2 };

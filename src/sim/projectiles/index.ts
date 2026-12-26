@@ -1,6 +1,7 @@
 /** Owner: engineer B. Flight, impact, arrow light pools. */
 import { dirFromFacing } from '../../core/angle';
 import { clone, distance, lerpVec, scale, type Vec2 } from '../../core/math';
+import { segmentDistance } from '../../core/geometry';
 import { defineStateKey } from '../../core/stateBag';
 import type { ProjectileDef } from '../contracts/content';
 import type { ProjectileRequest } from '../contracts/events';
@@ -93,6 +94,11 @@ function damage(world: SimWorld, projectile: ProjectileState, payload: Payload, 
     damage: payload.damage,
     hitstopMs,
     kind: 'projectile',
+    // Armour cares which way the bolt flew, not where the archer stands now.
+    from: {
+      x: projectile.pos.x - Math.sin(projectile.facing) * 2,
+      z: projectile.pos.z - Math.cos(projectile.facing) * 2,
+    },
   });
 }
 
@@ -145,6 +151,13 @@ function splash(world: SimWorld, projectile: ProjectileState, payload: Payload, 
   if (world.lineOfSight(projectile.pos, player.pos)) damage(world, projectile, payload, PLAYER_ID);
 }
 
+/** Cuts the first hung lamp the bolt passed this step. */
+function cutRope(world: SimWorld, from: Vec2, to: Vec2): boolean {
+  const reach = world.balance.perception.rope.arrowM;
+  const hung = world.lamps.find((l) => l.rope && !l.cut && segmentDistance(l.pos, from, to) <= reach);
+  return hung !== undefined && world.cutLamp(hung.id, PLAYER_ID);
+}
+
 /** Flies one tick. Returns false once the projectile is gone. */
 function fly(world: SimWorld, projectile: ProjectileState, payload: Payload, dtMs: number): boolean {
   const def = world.content.projectiles.get(projectile.defId);
@@ -168,6 +181,11 @@ function fly(world: SimWorld, projectile: ProjectileState, payload: Payload, dtM
   const t = hit ? hit.t : wall === null ? 1 : Math.max(0, wall - WALL_SKIN_M / stepM);
   projectile.pos = lerpVec(from, to, t);
   projectile.travelledM += stepM * t;
+  if (projectile.ownerId === PLAYER_ID && cutRope(world, from, projectile.pos)) {
+    // The bolt is spent on the rope: no light is left behind.
+    world.emit('arrow:landed', { projectileId: projectile.id, defId: def.id, pos: clone(projectile.pos), hitId: null });
+    return false;
+  }
   if (!hit && wall === null && projectile.travelledM < payload.range - 1e-6) return true;
   return land(world, projectile, payload, hit?.body ?? null);
 }

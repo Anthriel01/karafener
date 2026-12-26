@@ -6,8 +6,14 @@ import { heightAt } from './terrain';
 
 const ITERATIONS = 3;
 
-/** Moves a circle by `delta`, sliding along obstacles. Returns the new centre. */
-export function moveCircle(level: LevelDef, from: Readonly<Vec2>, delta: Readonly<Vec2>, radius: number): Vec2 {
+/** Moves a circle by `delta`, sliding along obstacles. Returns the new centre. `extra` also stops it. */
+export function moveCircle(
+  level: LevelDef,
+  from: Readonly<Vec2>,
+  delta: Readonly<Vec2>,
+  radius: number,
+  extra: readonly Rect[] = [],
+): Vec2 {
   const distance = Math.hypot(delta.x, delta.z);
   // Substeps keep fast movement (dash, knockback) from tunnelling through thin walls.
   const steps = Math.max(1, Math.ceil(distance / (radius * 0.5)));
@@ -15,14 +21,15 @@ export function moveCircle(level: LevelDef, from: Readonly<Vec2>, delta: Readonl
   for (let i = 0; i < steps; i++) {
     p.x += delta.x / steps;
     p.z += delta.z / steps;
-    resolveOverlaps(level, p, radius);
+    resolveOverlaps(level, p, radius, extra);
   }
   return p;
 }
 
-function resolveOverlaps(level: LevelDef, p: Vec2, radius: number): void {
+function resolveOverlaps(level: LevelDef, p: Vec2, radius: number, extra: readonly Rect[]): void {
   for (let i = 0; i < ITERATIONS; i++) {
     for (const blocker of level.blockers) pushOut(p, radius, blocker.rect);
+    for (const rect of extra) pushOut(p, radius, rect);
     p.x = clamp(p.x, radius, level.size.w - radius);
     p.z = clamp(p.z, radius, level.size.d - radius);
   }

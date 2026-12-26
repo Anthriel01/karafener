@@ -10,6 +10,9 @@ import type { System } from '../contracts/system';
 import type { SimWorld } from '../contracts/world';
 import { watchLamps } from './alarm';
 import { behaviours } from './behaviourRegistry';
+import { carryHandlamps } from './handlamp';
+import { updateShades } from './shade';
+import { updateStaves, watchStaves } from './staff';
 import { brainOf } from './state';
 import { assignTokens } from './tokens';
 
@@ -36,9 +39,19 @@ function think(ctx: AiContext): void {
   if (ref) behaviours.get(ref.id).tick(ctx, ref.cfg);
 }
 
+/** "Uyanık Gece": the watch is already uneasy as the night begins. No events, so nobody calls out. */
+function wake(world: SimWorld): void {
+  if (!world.modifiers.startUneasy) return;
+  for (const actor of world.actors) {
+    if (actor.isBoss) continue;
+    actor.awareness = 'uneasy';
+    actor.state.get(sensesKey).shaken = true;
+  }
+}
+
 /** Local separation: nobody walks into a neighbour or the player, and overlaps are pushed apart. */
 function separate(world: SimWorld): void {
-  const living = world.actors.filter((a) => a.alive);
+  const living = world.actors.filter((a) => a.alive && !a.dissolved);
   for (const actor of living) {
     let { x, z } = actor.intent.move;
     const speed = Math.hypot(x, z);
@@ -81,7 +94,11 @@ export function createAiSystem(): System {
   return {
     id: 'ai',
     init(world) {
+      wake(world);
       watchLamps(world);
+      watchStaves(world);
+      // Lit before the first tick: the light grid and the first look must already see it.
+      carryHandlamps(world);
       // The shout leaves as the enemy turns alerted, unless it was struck in the startle window.
       world.events.on('awareness:changed', (e) => {
         if (e.to !== 'alerted') return;
@@ -95,10 +112,12 @@ export function createAiSystem(): System {
       });
     },
     update(world, _cmd, dtMs) {
+      carryHandlamps(world);
+      updateShades(world, dtMs);
       assignTokens(world);
       for (const actor of world.actors) {
         const ctx = context(world, actor, dtMs);
-        if (!actor.alive) {
+        if (!actor.alive || actor.dissolved) {
           fall(ctx);
           continue;
         }
@@ -107,6 +126,7 @@ export function createAiSystem(): System {
         think(ctx);
       }
       separate(world);
+      updateStaves(world, dtMs);
     },
   };
 }

@@ -6,6 +6,7 @@ import type { ActorState } from '../contracts/state';
 import type { System } from '../contracts/system';
 import type { SimWorld } from '../contracts/world';
 import { hunt } from './brain';
+import { hearBell, hearSound } from './ears';
 import { mechanics } from './mechanicRegistry';
 import { brainKey } from './state';
 
@@ -69,6 +70,7 @@ function run(ctx: BossContext): void {
   self.intent.face = null;
   brain.claimed = false;
   for (const ref of mechanicsOf(ctx, brain.phase)) mechanics.get(ref.id).tick(ctx, ref.cfg);
+  brain.taken.length = 0;
   if (!brain.claimed && !self.action) hunt(ctx);
 }
 
@@ -87,6 +89,16 @@ function listen(world: SimWorld): void {
   world.events.on('hit', ({ sourceId, targetId }) => {
     const brain = boss(targetId)?.state.get(brainKey);
     if (brain && sourceId === PLAYER_ID) brain.hits += 1;
+  });
+  world.events.on('sound', (e) => {
+    for (const actor of world.actors) if (actor.isBoss && actor.alive) hearSound(world, actor, e);
+  });
+  world.events.on('bell:rung', (e) => {
+    for (const actor of world.actors) if (actor.isBoss && actor.alive) hearBell(actor, e);
+  });
+  world.events.on('lamp:absorbed', ({ lampId, byId }) => {
+    if (byId !== PLAYER_ID) return;
+    for (const actor of world.actors) if (actor.isBoss && actor.alive) actor.state.get(brainKey).taken.push(lampId);
   });
   world.events.on('death', ({ actorId }) => {
     const actor = boss(actorId);

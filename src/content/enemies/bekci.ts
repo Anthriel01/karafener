@@ -26,6 +26,7 @@ const bekci: EnemyDef = {
   animset: 'guard',
   model: 'guard',
   blocksFrontWhenLit: true,
+  staff: true,
   xp: 40,
 };
 

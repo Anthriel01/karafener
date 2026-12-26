@@ -18,7 +18,9 @@ function listen(world: SimWorld): void {
   });
   world.events.on('request:exposure', (e) => {
     const state = world.actor(e.actorId)?.state.get(combatKey);
-    if (state) state.exposure = e.armed ? { multiplier: e.multiplier, gapMs: e.gapMs } : null;
+    if (!state) return;
+    state.exposure = e.armed ? { multiplier: e.multiplier, gapMs: e.gapMs } : null;
+    if (e.openMs !== undefined) state.armorGapMs = Math.max(state.armorGapMs, e.openMs);
   });
 }
 

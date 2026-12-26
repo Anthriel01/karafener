@@ -1,6 +1,7 @@
 /** Shapes of the data under `src/content/`. Durations in ms, distances in metres, angles in degrees. */
 import type { Lookup } from '../../core/registry';
 import type { Balance } from './balance';
+import type { NoiseKind } from './events';
 import type { LevelDef } from './level';
 import type { PlayerStats } from './profile';
 import type { LightPoolSource } from './view';
@@ -72,6 +73,22 @@ export interface EnemyDef {
   /** Render asset key. */
   model: string;
   blocksFrontWhenLit?: boolean;
+  /** Keeps time with an iron-shod staff while calm, and listens for the others'. */
+  staff?: boolean;
+  /** Blades and bolts from inside this front arc only do this fraction, in any light. */
+  armour?: { frontMultiplier: number; arcDeg: number };
+  /** A takedown needs darkness and its back, both. */
+  takedownNeedsDarkBack?: boolean;
+  /** How fast it turns while alerted, degrees per second; default from balance. */
+  turnAlertDeg?: number;
+  /** Its step is loud enough for the player to hear from this far, m. */
+  stepHeardM?: number;
+  /** Carries its own light. Swallowed, it flinches and goes to light up again at a burning lamp. */
+  /** Hand bell: rung `ringMs` after he starts searching; everyone within `radius` answers. */
+  handbell?: { ringMs: number; radius: number };
+  /** Solid only in light; `reformMs` of light puts it back together. */
+  shadow?: { reformMs: number };
+  handlamp?: { radius: number; flinchMs: number; relightMs: number };
   /** Ordinary hits neither flinch nor interrupt it (explicit staggers still do). */
   unflinching?: boolean;
   noTakedown?: boolean;
@@ -96,6 +113,13 @@ export interface BossDef extends EnemyDef {
   litDamageMultiplier: number;
   /** Pause after an attack before the next one is chosen, ms. */
   attackGapMs?: number;
+  /** A blind boss: it finds the player by what reaches these, not by sight. Metres by kind of sound;
+   *  a creeping player only within `sneakM`. */
+  ears?: { sneakM: number; reach: Partial<Record<NoiseKind, number>> };
+  /** `litDamageMultiplier` is its armour and holds in every light band. */
+  armorAlways?: boolean;
+  /** The player's blows cannot take its last point of health: a mechanic ends it. */
+  undying?: boolean;
 }
 
 export interface LampDef {
@@ -149,6 +173,8 @@ export interface UpgradeDef {
   text: string;
   maxStacks: number;
   requires?: string[];
+  /** Offered only once this level has been reached. */
+  fromLevelId?: string;
   apply(stats: PlayerStats): void;
 }
 

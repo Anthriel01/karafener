@@ -2,6 +2,7 @@ import type { ContentIndex } from './content';
 import type { SimEvent } from './events';
 import type { PlayerCommand } from './input';
 import type { LevelDef } from './level';
+import type { Modifiers } from './modifiers';
 import type { PlayerProfile } from './profile';
 import type { RoomSeals } from './seals';
 import type { WorldView } from './view';
@@ -26,4 +27,6 @@ export interface SimulationOptions {
   seed: number;
   profile: PlayerProfile;
   content: ContentIndex;
+  /** Difficulty and shift conditions; read live, never copied. Omitted: `NO_MODIFIERS`. */
+  modifiers?: Readonly<Modifiers>;
 }

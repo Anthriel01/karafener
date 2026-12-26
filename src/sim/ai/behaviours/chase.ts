@@ -19,7 +19,7 @@ const chase: Behaviour = {
     const state = self.state.get(key);
     const target = senses.sees ? world.player.pos : self.lastKnown;
     if (!target) return stop(ctx);
-    if (senses.sees && distance(self.pos, target) <= FACE_OFF_M) {
+    if (senses.sees && distance(self.pos, target) <= FACE_OFF_M && world.canReach(self.pos, target)) {
       stop(ctx);
       turnToPoint(ctx, target, true);
       return;

@@ -15,6 +15,12 @@ export function canTake(world: SimWorld, id: string): boolean {
   );
 }
 
+/** A card waits until the room its rule first shows in has been entered or crossed. */
+function inPlay(world: SimWorld, id: string): boolean {
+  const from = world.content.upgrades.get(id).fromLevelId;
+  return !from || world.level.id === from || recordOf(world).claimed.has(`room:${from}`);
+}
+
 /**
  * Offers cards while the player is owed some (one per level above 1). Seeded by the run's rng.
  * True when a new offer was rolled.
@@ -25,7 +31,7 @@ export function offerCards(world: SimWorld): boolean {
   const pool = world.content.upgrades
     .all()
     .map((card) => card.id)
-    .filter((id) => canTake(world, id));
+    .filter((id) => canTake(world, id) && inPlay(world, id));
   const choices: string[] = [];
   while (choices.length < world.balance.progression.cardsPerLevel && pool.length > 0) {
     choices.push(...pool.splice(world.rng.int(pool.length), 1));

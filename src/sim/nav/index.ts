@@ -7,13 +7,19 @@ import { NavGrid } from './grid';
 
 export function createNavService(level: LevelDef, cellSize = 0.4): NavService {
   const grids = new Map<number, NavGrid>();
+  const torn = new Set<string>();
   const gridFor = (radius: number) => {
     let grid = grids.get(radius);
-    if (!grid) grids.set(radius, (grid = new NavGrid(level, cellSize, radius)));
+    const whole = (level.screens ?? []).filter((s) => !torn.has(s.id)).map((s) => s.rect);
+    if (!grid) grids.set(radius, (grid = new NavGrid(level, cellSize, radius, whole)));
     return grid;
   };
 
   return {
+    openScreen(screenId) {
+      torn.add(screenId);
+      grids.clear();
+    },
     findPath(from, to, radius) {
       const grid = gridFor(radius);
       const goalFree = grid.pointFree(to);

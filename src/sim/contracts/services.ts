@@ -21,6 +21,8 @@ export interface LightService {
 export interface NavService {
   /** Waypoints ending at `to` for a body of `radius` metres, or null when unreachable. */
   findPath(from: Readonly<Vec2>, to: Readonly<Vec2>, radius: number): Vec2[] | null;
+  /** A screen was torn: routes may go through it from now on. */
+  openScreen?(screenId: string): void;
 }
 
 /** Owner: sim/ai. */

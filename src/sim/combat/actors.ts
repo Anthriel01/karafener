@@ -15,6 +15,13 @@ export function updateActor(world: SimWorld, actor: ActorState, dtMs: number): v
   const state = actor.state.get(combatKey);
   const request = actor.intent.attack;
   actor.intent.attack = null;
+  // A shade that came apart takes its swing with it.
+  if (actor.dissolved) {
+    state.swing = null;
+    state.reaction = null;
+    actor.action = null;
+    return;
+  }
   if (!actor.alive) {
     // Only the takedown victim's pose is left to run out.
     if (actor.action && advance(actor.action, dtMs)) actor.action = null;
@@ -107,7 +114,7 @@ function strike(world: SimWorld, actor: ActorState, swing: Swing): void {
   const player = world.player;
   if (!player.alive || swing.hit.has(PLAYER_ID)) return;
   if (!shapeTouches(def.shape, actor.pos, swing.facing, player.pos, player.radius)) return;
-  if (!world.lineOfSight(actor.pos, player.pos)) return;
+  if (!world.canReach(actor.pos, player.pos)) return;
   // Marked even when dodged: stepping through a swing must not connect again afterwards.
   swing.hit.add(PLAYER_ID);
   const { damage, hitstopMs, id: attackId } = def;

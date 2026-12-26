@@ -46,3 +46,12 @@ export function segmentRectEntry(a: Readonly<Vec2>, b: Readonly<Vec2>, r: Readon
 
 export const segmentIntersectsRect = (a: Readonly<Vec2>, b: Readonly<Vec2>, r: Readonly<Rect>): boolean =>
   segmentRectEntry(a, b, r) !== null;
+
+/** Shortest distance from `p` to the segment a→b. */
+export function segmentDistance(p: Readonly<Vec2>, a: Readonly<Vec2>, b: Readonly<Vec2>): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const length = dx * dx + dz * dz;
+  const t = length > 0 ? clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / length, 0, 1) : 0;
+  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
+}

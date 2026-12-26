@@ -35,7 +35,8 @@ export function updateDraw(world: SimWorld, cmd: PlayerCommand, dtMs: number): v
   }
 
   if (!held.action) {
-    if (!cmd.shoot || held.blocked || !handsFree(world) || player.embers < player.stats.arrowEmberCost) return;
+    if (!cmd.shoot || held.blocked || world.modifiers.noArrows || !handsFree(world)) return;
+    if (player.embers < player.stats.arrowEmberCost) return;
     held.action = openAction('draw', player.stats.arrowDrawMs);
     player.action = held.action;
   } else if (player.hitstopMs <= 0) {

@@ -31,6 +31,10 @@ export function buildStats(content: ContentIndex, upgrades: readonly string[]): 
     mendEmberCost: mend.emberCost,
     mendHoldMs: mend.holdMs,
     mendChargesPerRest: mend.chargesPerRest,
+    curtainNoiseMultiplier: 1,
+    ropeNoiseMultiplier: 1,
+    handlampEmberBonus: 0,
+    echoMendBonus: 0,
     traits: [],
   };
   // Ids from an old save that no longer exist are ignored.

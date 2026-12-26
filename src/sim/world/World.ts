@@ -7,23 +7,38 @@ import type { Balance } from '../contracts/balance';
 import type { ContentIndex } from '../contracts/content';
 import type { NoiseKind, SimEventMap } from '../contracts/events';
 import type { LevelDef, SpawnDef } from '../contracts/level';
+import { NO_MODIFIERS, type Modifiers } from '../contracts/modifiers';
 import type { PlayerProfile } from '../contracts/profile';
 import type { SimServices } from '../contracts/services';
 import type { SimulationOptions } from '../contracts/simulation';
-import type { ActorState, EchoState, LampState, LightPoolState, PlayerState, ProjectileState } from '../contracts/state';
-import { PLAYER_ID, type EntityId } from '../contracts/types';
-import type { AbsorbPreview, DetectionView, LightFieldView } from '../contracts/view';
+import { stageKey, type ShadowStageView } from '../contracts/stage';
+import { soundKey, type BellView, type HammerView } from '../contracts/sound';
+import { zemheriKey, type ZemheriView } from '../contracts/zemheri';
+import type {
+  ActorState,
+  EchoState,
+  LampState,
+  LightPoolState,
+  PlayerState,
+  ProjectileState,
+  ScreenState,
+} from '../contracts/state';
+import { PLAYER_ID, type EntityId, type Rect } from '../contracts/types';
+import type { AbsorbPreview, CurfewView, DetectionView, LightFieldView } from '../contracts/view';
 import type { LightPoolSpec, SimWorld } from '../contracts/world';
 import { hasLineOfSight } from './collision';
 import { createActor, createLamp, createPlayer } from './entities';
+import { screensBetween } from './screens';
 
 export class World implements SimWorld {
   tick = 0;
   absorbPreview: AbsorbPreview | null = null;
   detection: DetectionView | null = null;
+  curfew: CurfewView | null = null;
   readonly level: LevelDef;
   readonly content: ContentIndex;
   readonly balance: Balance;
+  readonly modifiers: Readonly<Modifiers>;
   readonly rng: Rng;
   readonly profile: PlayerProfile;
   readonly events = new EventQueue<SimEventMap>();
@@ -34,6 +49,7 @@ export class World implements SimWorld {
   readonly projectiles: ProjectileState[] = [];
   readonly lightPools: LightPoolState[] = [];
   readonly echoes: EchoState[] = [];
+  readonly screens: ScreenState[];
   private lastId: EntityId = PLAYER_ID;
 
   constructor(
@@ -44,6 +60,7 @@ export class World implements SimWorld {
     this.level = level;
     this.content = content;
     this.balance = content.balance;
+    this.modifiers = options.modifiers ?? NO_MODIFIERS;
     this.profile = structuredClone(profile);
     this.rng = createRng(seed);
 
@@ -55,6 +72,7 @@ export class World implements SimWorld {
     this.player = createPlayer(level, checkpoint?.pos ?? level.playerStart.pos, content.balance.player.radius, stats);
     this.player.embers = content.balance.lantern.startEmbers;
 
+    this.screens = (level.screens ?? []).map((s) => ({ ...s, torn: false }));
     for (const spawn of level.spawns) this.spawnActor(spawn);
     for (const entry of level.lamps) {
       const keeper = this.actors.find((a) => a.spawnId === entry.keeper);
@@ -69,6 +87,22 @@ export class World implements SimWorld {
 
   get light(): LightFieldView {
     return this.services.light.field;
+  }
+
+  get shadowStage(): ShadowStageView | undefined {
+    return this.state.get(stageKey).view ?? undefined;
+  }
+
+  get hammers(): readonly HammerView[] {
+    return this.state.get(soundKey).hammers;
+  }
+
+  get bells(): readonly BellView[] {
+    return this.state.get(soundKey).bells;
+  }
+
+  get zemheri(): ZemheriView {
+    return this.state.get(zemheriKey);
   }
 
   get issuedIds(): EntityId {
@@ -110,11 +144,44 @@ export class World implements SimWorld {
   relightLamp(lampId: string, byId: EntityId | null): boolean {
     const lamp = this.lamp(lampId);
     if (!lamp || lamp.lit || lamp.wicks <= 0) return false;
+    // "Tek Fitil" leaves what was swallowed dark; a boss's own lamps still answer to the fight.
+    if (this.modifiers.noRelight && !(byId !== null && this.actor(byId)?.isBoss)) return false;
     lamp.lit = true;
     lamp.wicks -= 1;
     lamp.relightProgress = 0;
     this.emit('lamp:relit', { lampId, pos: clone(lamp.pos), byId });
     return true;
+  }
+
+  cutLamp(lampId: string, byId: EntityId): boolean {
+    const lamp = this.lamp(lampId);
+    if (!lamp?.rope || lamp.cut) return false;
+    lamp.lit = false;
+    lamp.cut = true;
+    lamp.wicks = 0;
+    lamp.relightProgress = 0;
+    this.emit('lamp:cut', { lampId, pos: clone(lamp.pos), byId });
+    const quiet = byId === PLAYER_ID ? this.player.stats.ropeNoiseMultiplier : 1;
+    this.makeNoise(lamp.pos, this.balance.perception.rope.noiseM * quiet, byId, 'lamp');
+    return true;
+  }
+
+  tearScreen(screenId: string, byId: EntityId): boolean {
+    const screen = this.screens.find((s) => s.id === screenId);
+    if (!screen || screen.torn || screen.kind !== 'perde') return false;
+    screen.torn = true;
+    this.services.nav.openScreen?.(screenId);
+    const pos = { x: screen.rect.x + screen.rect.w / 2, z: screen.rect.z + screen.rect.d / 2 };
+    this.emit('screen:torn', { screenId, pos, byId });
+    return true;
+  }
+
+  solidScreens(): readonly Rect[] {
+    return this.screens.filter((s) => !s.torn).map((s) => s.rect);
+  }
+
+  canReach(a: Readonly<Vec2>, b: Readonly<Vec2>): boolean {
+    return this.lineOfSight(a, b) && screensBetween(this.screens, a, b).length === 0;
   }
 
   addLightPool(spec: LightPoolSpec): LightPoolState {

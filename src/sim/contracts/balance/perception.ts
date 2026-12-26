@@ -71,6 +71,48 @@ export interface PerceptionBalance {
   footstepBump: number;
   noiseCap: number;
   ai: AiBalance;
+  staff: StaffBalance;
+  rope: RopeBalance;
+  screen: ScreenBalance;
+  curfew: CurfewBalance;
+}
+
+export interface CurfewBalance {
+  /** A lantern this full marks a lamplighter. */
+  minEmbers: number;
+  /** Watchmen closer than this judge as always, m. */
+  safeM: number;
+  /** No swallowing, no striking for this long, ms. */
+  quietMs: number;
+  /** Faster than this is running, m/s. */
+  walkSpeed: number;
+  /** Warning strokes this long before the bell, ms, earliest first. */
+  warnMs: readonly number[];
+}
+
+export interface ScreenBalance {
+  /** Sight passes a lattice from closer than this, m. */
+  latticeSightM: number;
+  /** Noise of a tearing curtain, m. */
+  tearNoiseM: number;
+}
+
+/** The watchman's staff: a strike every few steps, and what its silence does. */
+export interface StaffBalance {
+  steps: number;
+  stepM: number;
+  /** A neutralised watchman is missed after this long, ms, by a colleague this close, m. */
+  missedMs: number;
+  earshotM: number;
+}
+
+export interface RopeBalance {
+  /** Dagger reach to a hung lamp, m. */
+  reachM: number;
+  /** An arrow passing this close cuts the rope, m. */
+  arrowM: number;
+  /** Noise of the falling lamp, m. */
+  noiseM: number;
 }
 
 export interface AiBalance {
@@ -105,4 +147,6 @@ export interface AlarmLadderBalance {
   windowMs: number;
   /** Guards sent per step (1st, 2nd, …); the last entry repeats. */
   respondersByStep: readonly number[];
+  /** This many snuffs in the window also call an enemy of this def in through a door, once a room. */
+  summon: { atStep: number; def: string };
 }

@@ -19,6 +19,10 @@ export function wallContact(world: SimWorld, from: Vec2, to: Vec2): number | nul
   for (const blocker of world.level.blockers) {
     if (blocker.height === 'high') take(segmentRectEntry(from, to, blocker.rect));
   }
+  // A bolt goes through cloth; the bars of a lattice stop it.
+  for (const screen of world.screens) {
+    if (screen.kind === 'kafes' && !screen.torn) take(segmentRectEntry(from, to, screen.rect));
+  }
   const { w, d } = world.level.size;
   if (to.x < 0) take(from.x / (from.x - to.x));
   if (to.x > w) take((w - from.x) / (to.x - from.x));
@@ -39,7 +43,7 @@ export function bodyContact(
   const lengthSq = dx * dx + dz * dz;
   let best: Contact | null = null;
   for (const body of bodies) {
-    if (!body.alive) continue;
+    if (!body.alive || ('dissolved' in body && body.dissolved)) continue;
     const along = lengthSq > 0 ? ((body.pos.x - from.x) * dx + (body.pos.z - from.z) * dz) / lengthSq : 0;
     const t = Math.min(1, Math.max(0, along));
     const p = lerpVec(from, to, t);

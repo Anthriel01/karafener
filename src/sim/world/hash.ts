@@ -37,13 +37,13 @@ function write(value: unknown, out: string[], open: Set<object>): void {
 
 export function hashWorld(world: SimWorld): string {
   const parts: string[] = [];
-  const { tick, player, actors, lamps, projectiles, lightPools, echoes, state, absorbPreview, detection } = world;
+  const { tick, player, actors, lamps, projectiles, lightPools, echoes, screens, state, absorbPreview, detection } = world;
   write(
-    [tick, world.rng.state(), world.issuedIds, player, actors, lamps, projectiles, lightPools, echoes, state],
+    [tick, world.rng.state(), world.issuedIds, player, actors, lamps, projectiles, lightPools, echoes, screens, state],
     parts,
     new Set(),
   );
-  write([absorbPreview, detection], parts, new Set());
+  write([absorbPreview, detection, world.curfew, world.modifiers], parts, new Set());
 
   let h = 0x811c9dc5;
   const mix = (code: number) => {

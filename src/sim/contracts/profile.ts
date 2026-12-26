@@ -69,6 +69,14 @@ export interface PlayerStats {
   mendEmberCost: number;
   mendHoldMs: number;
   mendChargesPerRest: number;
+  /** Noise of a curtain the player tears; 0 is silent. */
+  curtainNoiseMultiplier: number;
+  /** Noise of a lamp the player cuts down. */
+  ropeNoiseMultiplier: number;
+  /** Extra ember from a swallowed hand lamp. */
+  handlampEmberBonus: number;
+  /** Extra mend charge from a death shadow. */
+  echoMendBonus: number;
   /** Behaviour flags granted by cards, e.g. "silent-takedown". Systems test for the flag they implement. */
   traits: string[];
 }

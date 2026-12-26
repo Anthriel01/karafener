@@ -36,6 +36,35 @@ export type TerrainPatch =
   | { kind: 'platform'; rect: Rect; y: number }
   | { kind: 'ramp'; rect: Rect; axis: 'x' | 'z'; from: number; to: number };
 
+/** Stops movement, lets light through. `perde`: a sight line only finds a figure in lit light on the far side; a dagger tears it open. `kafes`: sight passes within 3 m. */
+export interface ScreenDef {
+  id: string;
+  kind: 'perde' | 'kafes';
+  rect: Rect;
+}
+
+/** Copper gutter: a noise near one end comes out of the other. */
+export interface ConduitDef {
+  id: string;
+  a: Vec2;
+  b: Vec2;
+}
+
+/** Forge hammer: every blow masks the player's noise inside `radius` for `windowMs`. */
+export interface HammerDef {
+  id: string;
+  pos: Vec2;
+  periodMs: number;
+  windowMs: number;
+  radius: number;
+}
+
+/** A hanging bell that can be rung by a dagger, an arrow or a boss. */
+export interface BellDef {
+  id: string;
+  pos: Vec2;
+}
+
 export interface LevelDef {
   terrain?: TerrainPatch[];
   id: string;
@@ -47,8 +76,16 @@ export interface LevelDef {
   floors: { asset: string; rect: Rect; y?: number }[];
   blockers: BlockerDef[];
   props: { asset: string; pos: Vec2; y?: number; rot?: number; scale?: number }[];
-  /** `type` is a LampDef id; `keeper` is the spawn id responsible for relighting it. */
-  lamps: { id: string; type: string; pos: Vec2; keeper?: string }[];
+  /** `type` is a LampDef id; `keeper` is the spawn id responsible for relighting it; `rope`: its rope can be cut for good. */
+  lamps: { id: string; type: string; pos: Vec2; keeper?: string; rope?: boolean }[];
+  screens?: ScreenDef[];
+  conduits?: ConduitDef[];
+  hammers?: HammerDef[];
+  bells?: BellDef[];
+  /** Lantern law: before the night bell a walking player with a full lantern passes for a lamplighter. */
+  curfew?: { bellAtMs: number };
+  /** Long darkness wakes something here. */
+  zemheri?: boolean;
   spawns: SpawnDef[];
   playerStart: { pos: Vec2; facing: number };
   /** `to` is a level id or "end". */

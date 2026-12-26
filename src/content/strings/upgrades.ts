@@ -21,4 +21,12 @@ export const upgradeStrings = {
   kuruFitil: card('kuru-fitil'),
   inceTaban: card('ince-taban'),
   kozSoken: card('koz-soken'),
+  agirPerde: card('agir-perde'),
+  korElek: card('kor-elek'),
+  ketenTaban: card('keten-taban'),
+  ipUstasi: card('ip-ustasi'),
+  kisNefesi: card('kis-nefesi'),
+  yanki: card('yanki'),
+  inceIs: card('ince-is'),
+  golgeKini: card('golge-kini'),
 } as const;

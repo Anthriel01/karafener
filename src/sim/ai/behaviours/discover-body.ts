@@ -5,6 +5,7 @@ import type { AiContext, Behaviour } from '../../contracts/behaviour';
 import { sensesKey, setAwareness, setInterest } from '../../contracts/senses';
 import type { ActorState } from '../../contracts/state';
 import { TICK_RATE } from '../../contracts/types';
+import { sightThrough } from '../../world/screens';
 import { squadKey } from '../state';
 
 function visibleBody(ctx: AiContext): ActorState | undefined {
@@ -17,7 +18,9 @@ function visibleBody(ctx: AiContext): ActorState | undefined {
     const lit = world.light.bandAt(body.pos) > 0;
     const range = lit ? def.vision.focusRange : b.darkContactRange;
     const cone = d <= def.vision.peripheralRange ? def.vision.peripheralDeg : def.vision.focusDeg;
-    return d <= range && inCone(self.pos, self.facing, cone, body.pos) && world.lineOfSight(self.pos, body.pos);
+    if (d > range || !inCone(self.pos, self.facing, cone, body.pos) || !world.lineOfSight(self.pos, body.pos)) return false;
+    const band = world.light.bandAt(body.pos);
+    return sightThrough(world.screens, self.pos, body.pos, band, b.screen.latticeSightM) !== 'blocked';
   });
 }
 

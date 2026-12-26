@@ -5,7 +5,7 @@ import type { ActorState } from '../contracts/state';
 import type { SimWorld } from '../contracts/world';
 import { brainOf, squadKey } from './state';
 
-const fights = (a: ActorState): boolean => a.alive && !a.isBoss && a.awareness === 'alerted' && a.def.attacks.length > 0;
+const fights = (a: ActorState): boolean => a.alive && !a.dissolved && !a.isBoss && a.awareness === 'alerted' && a.def.attacks.length > 0;
 
 const isStriking = (a: ActorState): boolean => !!a.action && a.def.attacks.includes(a.action.id);
 

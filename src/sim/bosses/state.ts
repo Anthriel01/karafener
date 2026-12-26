@@ -16,7 +16,21 @@ export const brainKey = defineStateKey('boss', () => ({
   /** Attacks chosen, oldest first. */
   history: [] as string[],
   usedAtMs: new Map<string, number>(),
+  /** Lamps the player swallowed since the mechanics last looked. */
+  taken: [] as string[],
   nextAttackMs: 0,
   wasBusy: false,
   path: { points: [] as { x: number; z: number }[], repathMs: 0, goal: null as { x: number; z: number } | null },
+}));
+
+/** What a blind boss goes by. Written from `sound` events, read by its mechanics. */
+export const earsKey = defineStateKey('boss:ears', () => ({
+  /** The newest thing heard or felt, on the boss clock. */
+  heard: null as { x: number; z: number; atMs: number } | null,
+  /** A bell that rang and has not been taken up yet. */
+  rung: null as { bellId: string; x: number; z: number } | null,
+  /** While this runs nothing reaches it. */
+  deafMs: 0,
+  /** `brain.hits` already accounted for. */
+  hitsSeen: 0,
 }));

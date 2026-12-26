@@ -8,10 +8,11 @@ export const progression: ProgressionBalance = {
   powerGainLevels: 12,
   rewards: { lamp: 15, room: 100, secret: 50 }, // provisional
   // Level 6-7 at the boss: rooms pay 1350; the lamps, enemies and secrets of the three rooms add 280-520.
-  roomXp: { 'gumruk-sokak': 300, 'gumruk-avlu': 550, 'gumruk-esik': 500 }, // provisional
+  // Later rooms pay `rewards.room`; the two palace rooms a little more, so the last boss is met near level 13.
+  roomXp: { 'gumruk-sokak': 300, 'gumruk-avlu': 550, 'gumruk-esik': 500, 'saray-bahce': 150, 'saray-atolye': 150 },
   checkpointRadiusM: 1.5, // provisional
   secretRadiusM: 1.5, // provisional
   respawnMaxMs: 2000,
   bossRetryMaxMs: 8000,
-  echo: { embers: 1, bossMendCharges: 1, maxStacked: 3, windowMs: 3000, safeEnemyM: 3 },
+  echo: { embers: 3, bossMendCharges: 3, maxStacked: 6, windowMs: 3000, safeEnemyM: 3 },
 };

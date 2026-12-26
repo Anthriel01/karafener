@@ -15,7 +15,8 @@ const isBehind = (victim: ActorState, player: PlayerState): boolean =>
   Math.abs(angleDiff(victim.facing, facingTo(victim.pos, player.pos))) > 90 * DEG2RAD;
 
 export function canTakedown(player: PlayerState, victim: ActorState): boolean {
-  if (!victim.alive || victim.def.noTakedown || victim.awareness === 'alerted') return false;
+  if (!victim.alive || victim.dissolved || victim.def.noTakedown || victim.awareness === 'alerted') return false;
+  if (victim.def.takedownNeedsDarkBack) return player.band === 0 && isBehind(victim, player);
   if (player.band === 0) return true;
   return (victim.awareness === 'unaware' || victim.awareness === 'uneasy') && isBehind(victim, player);
 }
@@ -28,7 +29,7 @@ export function findTakedownTarget(world: SimWorld, def: AttackDef, facing: numb
   for (const actor of world.actors) {
     const d = distance(player.pos, actor.pos);
     if (d >= bestDistance || d > def.shape.range + actor.radius || !canTakedown(player, actor)) continue;
-    if (!inCone(player.pos, facing, def.shape.angleDeg, actor.pos) || !world.lineOfSight(player.pos, actor.pos)) continue;
+    if (!inCone(player.pos, facing, def.shape.angleDeg, actor.pos) || !world.canReach(player.pos, actor.pos)) continue;
     best = actor;
     bestDistance = d;
   }
@@ -44,7 +45,7 @@ export function performTakedown(world: SimWorld, def: AttackDef, victim: ActorSt
   // Seat the victim in front of the blade, back turned.
   const seat = add(player.pos, scale(dirFromFacing(facing), balance.combat.takedownAlignM));
   const delta = { x: seat.x - victim.pos.x, z: seat.z - victim.pos.z };
-  victim.pos = moveCircle(world.level, victim.pos, delta, victim.radius);
+  victim.pos = moveCircle(world.level, victim.pos, delta, victim.radius, world.solidScreens());
   victim.prevPos = { ...victim.pos };
   victim.facing = facing;
 

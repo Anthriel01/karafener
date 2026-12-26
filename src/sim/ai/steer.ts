@@ -27,7 +27,8 @@ export function stop(ctx: AiContext): void {
 /** Rotates towards `angle` at the calm or alert rate; true once roughly there. */
 export function turnTo(ctx: AiContext, angle: number, alert = false): boolean {
   const ai = ctx.world.balance.perception.ai;
-  const rate = alert ? ai.turnAlert : ai.turnCalm;
+  const own = ctx.def.turnAlertDeg;
+  const rate = !alert ? ai.turnCalm : own === undefined ? ai.turnAlert : own * DEG2RAD;
   const next = approachAngle(ctx.self.facing, angle, rate * seconds(ctx));
   ctx.self.intent.face = next;
   return Math.abs(angleDiff(next, angle)) < 0.1;

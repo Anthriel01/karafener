@@ -28,7 +28,8 @@ function candidates(world: SimWorld): Candidate[] {
     // Arrow light and thrown lanterns; burning oil and soot are not lanterns.
     // A bolt spent in a body holds no ember and cannot be taken.
     if ((pool.source === 'arrow' || pool.source === 'handlamp') && pool.embers !== 0) {
-      out.push({ kind: 'pool', id: `pool:${pool.id}`, pos: pool.pos, embers: pool.embers ?? 1 });
+      const sieved = pool.source === 'handlamp' ? world.player.stats.handlampEmberBonus : 0;
+      out.push({ kind: 'pool', id: `pool:${pool.id}`, pos: pool.pos, embers: (pool.embers ?? 1) + sieved });
     }
   }
   for (const echo of world.echoes) out.push({ kind: 'echo', id: echo.id, pos: echo.pos, embers: echo.embers });
@@ -93,8 +94,9 @@ function take(world: SimWorld, shown: AbsorbPreview): void {
     world.echoes.splice(index, 1);
     // Charges from echoes may go past the rest maximum, up to the echo stack.
     const cap = player.mendChargesMax + world.balance.progression.echo.maxStacked;
-    player.mendCharges = Math.min(cap, player.mendCharges + echo.mendCharges);
-    world.emit('echo:claimed', { echoId: id, pos: clone(echo.pos), embers: echo.embers, mendCharges: echo.mendCharges });
+    const mendCharges = echo.mendCharges + player.stats.echoMendBonus;
+    player.mendCharges = Math.min(cap, player.mendCharges + mendCharges);
+    world.emit('echo:claimed', { echoId: id, pos: clone(echo.pos), embers: echo.embers, mendCharges });
   } else {
     const actor = world.actors.find((a) => `actor:${a.id}` === id);
     if (!actor?.absorbable) return;

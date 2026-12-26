@@ -13,13 +13,17 @@ import type { Simulation, SimulationOptions } from './contracts/simulation';
 import type { System } from './contracts/system';
 import { TICK_MS } from './contracts/types';
 import { createFrameSystem } from './frame';
+import { createLawSystem } from './law';
 import { createLightService, createLightSystem } from './light';
 import { createMovementSystem } from './movement';
 import { createNavService } from './nav';
 import { createPerceptionSystem } from './perception';
 import { createProgressionService, createProgressionSystem, roomSeals } from './progression';
 import { createProjectileSystem } from './projectiles';
+import { createScreenSystem } from './screens';
+import { createSoundSystem } from './sound';
 import { createTensionSystem } from './tension';
+import { createZemheriSystem } from './zemheri';
 import { hashWorld } from './world/hash';
 import { World } from './world/World';
 
@@ -32,7 +36,11 @@ export function createSystems(): System[] {
     createCombatSystem(),
     createMovementSystem(),
     createProjectileSystem(),
+    createSoundSystem(),
+    createZemheriSystem(),
+    createScreenSystem(),
     createLightSystem(),
+    createLawSystem(),
     createPerceptionSystem(),
     createTensionSystem(),
     createProgressionSystem(),

@@ -6,6 +6,7 @@ import { PLAYER_ID, TICK_RATE, type EntityId } from '../contracts/types';
 import type { SimWorld } from '../contracts/world';
 import { setAwareness } from '../contracts/senses';
 import { squadKey, type LampJob } from './state';
+import { summon } from './summon';
 
 /** Only enemies that know how to tend lamps answer. */
 const tends = (actor: ActorState): boolean => actor.def.behaviours.some((b) => b.id === 'relight');
@@ -69,6 +70,9 @@ export function watchLamps(world: SimWorld): void {
     if (e.byId !== PLAYER_ID) return;
     const { actorIds } = world.services.alert.lampResponders(world, e.lampId);
     squad.snuffs = [...recentSnuffs(world), world.tick];
+    if (squad.snuffs.length >= world.balance.alarmLadder.summon.atStep) {
+      summon(world, e.pos, world.actors.some((a) => a.alive && !a.isBoss && tends(a)));
+    }
     removeLampJobs(world, e.lampId);
     const lamp = world.lamp(e.lampId);
     actorIds.forEach((id, index) => {
@@ -82,4 +86,5 @@ export function watchLamps(world: SimWorld): void {
     });
   });
   world.events.on('lamp:relit', (e) => removeLampJobs(world, e.lampId));
+  world.events.on('lamp:cut', (e) => removeLampJobs(world, e.lampId));
 }

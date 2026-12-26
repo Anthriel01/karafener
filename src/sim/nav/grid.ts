@@ -26,9 +26,10 @@ export class NavGrid {
     private readonly level: LevelDef,
     readonly cellSize: number,
     radius: number,
+    extra: readonly Rect[] = [],
   ) {
     this.clearance = radius - SLACK;
-    this.rects = level.blockers.map((b) => b.rect);
+    this.rects = [...level.blockers.map((b) => b.rect), ...extra];
     this.width = Math.ceil(level.size.w / cellSize);
     this.height = Math.ceil(level.size.d / cellSize);
     this.component = new Int32Array(this.width * this.height);

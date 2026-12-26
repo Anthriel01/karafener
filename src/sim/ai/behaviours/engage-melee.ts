@@ -29,9 +29,11 @@ const engageMelee: Behaviour = {
     const dist = distance(self.pos, player);
     const attack = chooseAttack(ctx, dist);
     const reach = world.content.attacks.get(ctx.def.attacks[0] as string).maxRange;
-    if (!attack || dist > reach * 0.85) {
+    // Seen through cloth or bars: go round, a blade does not pass.
+    const open = world.canReach(self.pos, player);
+    if (!attack || !open || dist > reach * 0.85) {
       moveTo(ctx, player, ctx.def.speeds.chase, { alert: true });
-      if (!attack) return;
+      if (!attack || !open) return;
     } else {
       stop(ctx);
     }

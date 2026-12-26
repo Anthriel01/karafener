@@ -79,7 +79,8 @@ function transition(world: SimWorld, actor: ActorState, senses: Senses): void {
     return;
   }
   if (actor.suspicion >= b.suspiciousAt) return setAwareness(world, actor, 'suspicious');
-  if (actor.awareness === 'uneasy' && senses.stateMs >= b.uneasyMs) {
+  // On a "Uyanık Gece" the watch never settles again.
+  if (actor.awareness === 'uneasy' && senses.stateMs >= b.uneasyMs && !world.modifiers.startUneasy) {
     senses.shaken = false;
     setAwareness(world, actor, 'unaware');
   }
@@ -103,7 +104,7 @@ export function createPerceptionSystem(): System {
       const period = Math.max(1, Math.round(TICK_RATE / world.balance.perception.updateHz));
       world.actors.forEach((actor, index) => {
         const senses = actor.state.get(sensesKey);
-        if (!actor.alive) {
+        if (!actor.alive || actor.dissolved) {
           actor.suspicion = 0;
           senses.sees = false;
           return;

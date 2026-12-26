@@ -71,9 +71,15 @@ export const perception: PerceptionBalance = {
     repathMs: 350,
     pathsPerTick: 3,
   },
+  // 4 steps of 0.65 m at patrol pace: a strike every 1.86 s.
+  staff: { steps: 4, stepM: 0.65, missedMs: 12000, earshotM: 14 },
+  rope: { reachM: 1.2, arrowM: 0.35, noiseM: 12 },
+  screen: { latticeSightM: 3, tearNoiseM: 4 },
+  curfew: { minEmbers: 3, safeM: 6, quietMs: 3000, walkSpeed: 2.4, warnMs: [20000, 8000] },
 };
 
 export const alarmLadder: AlarmLadderBalance = {
   windowMs: 45000,
-  respondersByStep: [1, 2], // v1 adds the lamp keeper at step 3
+  respondersByStep: [1, 2],
+  summon: { atStep: 3, def: 'fenerci' },
 };

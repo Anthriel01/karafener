@@ -11,11 +11,14 @@ import type { TaggedEvent, EventOf } from '../../core/eventQueue';
 import type { Awareness } from './view';
 import type { EntityId, Vec2 } from './types';
 
-export type NoiseKind = 'footstep' | 'arrow' | 'dash' | 'combat' | 'shout' | 'lamp';
+export type NoiseKind = 'footstep' | 'arrow' | 'dash' | 'combat' | 'shout' | 'lamp' | 'bell';
 
 export interface SimEventMap {
   'lamp:absorbed': { lampId: string; pos: Vec2; byId: EntityId };
   'lamp:relit': { lampId: string; pos: Vec2; byId: EntityId | null };
+  /** The rope was cut: the lamp has fallen and stays out. */
+  'lamp:cut': { lampId: string; pos: Vec2; byId: EntityId };
+  'screen:torn': { screenId: string; pos: Vec2; byId: EntityId };
   /** A guard registered that a lamp went out. */
   'lamp:noticed': { lampId: string; actorId: EntityId; pos: Vec2 };
   /** `power` is the draw strength 0..1. */
@@ -36,6 +39,8 @@ export interface SimEventMap {
   'mend:done': { actorId: EntityId; healed: number };
   /** Emitted once per stride while moving, also when sneaking (perception decides what is audible). */
   footstep: { actorId: EntityId; pos: Vec2; sneaking: boolean };
+  /** A watchman on his round strikes his staff on stone, every fourth step; it stops when he doubts. */
+  'staff:strike': { actorId: EntityId; pos: Vec2 };
   /** `sourceId` is the one-time XP claim id, e.g. "lamp:yard:l1". */
   'xp:gained': { amount: number; sourceId: string; total: number };
   'level:up': { level: number; choices: string[] };
@@ -61,7 +66,8 @@ export interface SimEventMap {
   'request:projectile': ProjectileRequest;
   'request:stagger': { targetId: EntityId; ms: number };
   /** While armed, the next dagger hit is multiplied and opens an armour gap. */
-  'request:exposure': { actorId: EntityId; armed: boolean; multiplier: number; gapMs: number };
+  /** `openMs`: the armour is open for this long at once, whether or not a blade comes. */
+  'request:exposure': { actorId: EntityId; armed: boolean; multiplier: number; gapMs: number; openMs?: number };
 }
 
 export interface DamageRequest {
@@ -73,6 +79,8 @@ export interface DamageRequest {
   hitstopMs: number;
   /** `projectile` and `hazard` do not freeze the attacker. */
   kind: 'melee' | 'projectile' | 'hazard';
+  /** Where the blow comes from, when that is not where the attacker stands (a bolt in flight). */
+  from?: Vec2;
 }
 
 export interface ProjectileRequest {

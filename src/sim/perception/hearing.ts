@@ -30,7 +30,7 @@ function hear(world: SimWorld, actor: ActorState, pos: Readonly<Vec2>, bump: num
 
 function listeners(world: SimWorld, pos: Readonly<Vec2>, radius: number, sourceId: EntityId, bump: number): void {
   for (const actor of world.actors) {
-    if (!actor.alive || actor.id === sourceId) continue;
+    if (!actor.alive || actor.dissolved || actor.id === sourceId) continue;
     const reach = world.lineOfSight(pos, actor.pos) ? radius : radius * world.balance.perception.wallMuffle;
     if (distance(pos, actor.pos) <= reach) hear(world, actor, pos, bump);
   }
@@ -58,22 +58,20 @@ function struck(world: SimWorld, targetId: EntityId, sourceId: EntityId): void {
 
 export function listen(world: SimWorld): void {
   const b = world.balance.perception;
-  world.events.on('noise', (e) => {
-    // Shouts travel as `alarm:shout`, steps as `footstep`; enemies ignore each other's other noises
-    // unless it is the sound of a fight.
-    if (e.kind === 'shout' || e.kind === 'footstep') return;
+  // `sound` is what `sim/sound` lets through: masking and conduits are already applied.
+  world.events.on('sound', (e) => {
+    if (e.kind === 'footstep') return listeners(world, e.pos, e.radius, e.sourceId, b.footstepBump);
+    // Shouts travel as `alarm:shout`; enemies ignore each other's other noises unless it is the
+    // sound of a fight.
+    if (e.kind === 'shout') return;
     if (e.kind !== 'combat' && world.actor(e.sourceId)) return;
     listeners(world, e.pos, e.radius, e.sourceId, b.noiseBump);
-  });
-  world.events.on('footstep', (e) => {
-    if (e.actorId !== PLAYER_ID || e.sneaking) return;
-    listeners(world, e.pos, b.footstepRadius, e.actorId, b.footstepBump);
   });
   world.events.on('alarm:shout', (e) => {
     const shouter = world.actor(e.actorId);
     const trace = shouter?.lastKnown ?? e.pos;
     for (const actor of world.actors) {
-      if (!actor.alive || actor.id === e.actorId || fighting(actor) || distance(e.pos, actor.pos) > e.radius) continue;
+      if (!actor.alive || actor.dissolved || actor.id === e.actorId || fighting(actor) || distance(e.pos, actor.pos) > e.radius) continue;
       const senses = actor.state.get(sensesKey);
       actor.lastKnown = { x: trace.x, z: trace.z };
       setInterest(senses, trace);

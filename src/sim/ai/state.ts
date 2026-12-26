@@ -55,6 +55,8 @@ export interface Squad {
   tokens: Set<EntityId>;
   restUntil: Map<EntityId, number>;
   foundBodies: Set<EntityId>;
+  /** The alarm ladder has already called someone in. */
+  summoned: boolean;
   /** Path searches done in `pathTick`. */
   pathTick: number;
   pathsUsed: number;
@@ -66,6 +68,7 @@ export const squadKey = defineStateKey('ai:squad', (): Squad => ({
   tokens: new Set(),
   restUntil: new Map(),
   foundBodies: new Set(),
+  summoned: false,
   pathTick: -1,
   pathsUsed: 0,
 }));

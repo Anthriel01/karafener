@@ -114,9 +114,9 @@ function resolve(world: SimWorld, swing: Swing): void {
     return;
   }
   for (const victim of world.actors) {
-    if (!victim.alive || swing.hit.has(victim.id)) continue;
+    if (!victim.alive || victim.dissolved || swing.hit.has(victim.id)) continue;
     if (!shapeTouches(swing.def.shape, player.pos, swing.facing, victim.pos, victim.radius)) continue;
-    if (!world.lineOfSight(player.pos, victim.pos)) continue;
+    if (!world.canReach(player.pos, victim.pos)) continue;
     swing.hit.add(victim.id);
     strike(world, victim, swing);
   }

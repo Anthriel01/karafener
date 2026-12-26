@@ -48,10 +48,11 @@ export const dash: DashBalance = {
 };
 
 export const mend: MendBalance = {
-  holdMs: 1200,
+  // Long and few: a mend is a moment to be chosen (docs/BALANCE.md).
+  holdMs: 2000,
   emberCost: 1,
-  heal: 25,
-  chargesPerRest: 4,
+  heal: 55,
+  chargesPerRest: 3,
   moveScale: 0.35, // provisional
 };
 

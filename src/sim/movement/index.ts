@@ -53,7 +53,7 @@ function moveActor(world: SimWorld, actor: ActorState, dtMs: number): void {
 
 function applyVelocity(world: SimWorld, body: PlayerState | ActorState, velocity: Vec2, dtMs: number): void {
   const before = body.pos;
-  body.pos = moveCircle(world.level, before, scale(velocity, dtMs / 1000), body.radius);
+  body.pos = moveCircle(world.level, before, scale(velocity, dtMs / 1000), body.radius, world.solidScreens());
   body.velocity = scale({ x: body.pos.x - before.x, z: body.pos.z - before.z }, 1000 / dtMs);
   body.height = floorHeightAt(world.level, body.pos);
 

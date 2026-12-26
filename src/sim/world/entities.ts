@@ -96,6 +96,8 @@ export function createLamp(entry: LevelDef['lamps'][number], def: LampDef, keepe
     wicks: def.wicks,
     maxWicks: def.wicks,
     relightProgress: 0,
+    rope: entry.rope ?? false,
+    cut: false,
     keeperId,
   };
 }

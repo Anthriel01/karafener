@@ -6,6 +6,7 @@ import type { PerceptionBalance } from '../contracts/balance';
 import type { ActorState } from '../contracts/state';
 import type { DetectionCause } from '../contracts/view';
 import type { SimWorld } from '../contracts/world';
+import { sightThrough } from '../world/screens';
 
 export interface Sight {
   /** Suspicion per second; 0 means not perceived. */
@@ -42,8 +43,14 @@ export function look(world: SimWorld, actor: ActorState): Sight {
   const d = distance(actor.pos, player.pos);
   const contactRange = b.darkContactRange;
   if (d > Math.max(vision.focusRange, vision.peripheralRange, contactRange)) return NONE;
+  // Lantern law: a calm watchman takes a walking full lantern afar for one of the lamplighters.
+  const calm = actor.awareness !== 'searching' && actor.awareness !== 'startled' && actor.awareness !== 'alerted';
+  if (world.curfew?.passing && calm && !actor.isBoss && d > b.curfew.safeM) return NONE;
   if (player.sneaking && behindLowCover(world, actor.pos, player.pos, b.lowCoverReach)) return NONE;
   if (!world.lineOfSight(actor.pos, player.pos)) return NONE;
+  const latticeM = world.balance.perception.screen.latticeSightM;
+  const screened = sightThrough(world.screens, actor.pos, player.pos, player.band, latticeM);
+  if (screened === 'blocked') return NONE;
 
   const alerted = actor.awareness === 'alerted' || actor.awareness === 'startled';
   const inFront = inCone(actor.pos, actor.facing, vision.peripheralDeg, player.pos);
@@ -75,5 +82,6 @@ export function look(world: SimWorld, actor: ActorState): Sight {
       cause = 'contact';
     }
   }
-  return rate > 0 ? { rate: rate * stance * edge, cap, cause } : NONE;
+  if (screened === 'shadow') cause = 'shadow';
+  return rate > 0 ? { rate: (rate * stance * edge) / world.modifiers.detectionTime, cap, cause } : NONE;
 }
