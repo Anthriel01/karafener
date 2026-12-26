@@ -3,23 +3,30 @@ import type { LightMaterialPatcher } from '../contracts';
 import { manifest, type AssetKey } from '../../content/environment/manifest';
 
 /** Chain after the grid patch. Clip an occluder only along the camera ray to the player's torso. */
-export function materials(patcher: LightMaterialPatcher, cobbles: T.Texture, leaves: T.Texture) {
+export function materials(patcher: LightMaterialPatcher, cobbles: T.Texture, leaves: T.Texture, brine: T.Texture | null, gateX: number) {
   const time = { value: 0 };
-  const focus = { value: new T.Vector2() };
+  const focus = { value: new T.Vector3() };
   const cache = new Map<string, T.MeshStandardMaterial>();
   const get = (key: AssetKey, line?: string) => {
     const { surface } = manifest[key];
     const glass = key === 'lampGlass' || key === 'lanternGlass';
+    const salt = key === 'floor/salt' || key === 'floor/crust';
     const wet = surface === 'floor' && key !== 'floor/wood' && key !== 'sea';
-    const special = key === 'runner' || key === 'scroll' || key === 'sea' || key === 'window' || key === 'pipe' || key === 'vine';
-    const id = glass ? 'glass/' + line : special ? key : wet ? 'cobbles' : surface;
+    const cargo = ['box', 'stack', 'bale', 'weighing', 'jar', 'cauldron', 'tun', 'cart', 'cask', 'sack'].includes(key);
+    const special = key === 'stairs' || key === 'runner' || key === 'scroll' || key === 'sea' || key === 'window' || key === 'pipe' || key === 'vine';
+    const id = glass ? 'glass/' + line : salt ? 'salt' : cargo ? 'cargo' : special ? key : wet ? 'cobbles' : surface;
     const cached = cache.get(id);
     if (cached) return cached;
     const m = new T.MeshStandardMaterial({ vertexColors: key !== 'window' && key !== 'sea',
-      map: wet ? cobbles : null, roughness: wet ? 0.71 : 0.93 });
-    if (key === 'runner' || key === 'scroll') {
-      m.emissive.setHex(key === 'runner' ? 0x215760 : 0x956332);
-      m.emissiveIntensity = 0.56;
+      map: salt ? brine : wet ? cobbles : null, roughness: salt ? 0.98 : wet ? 0.71 : 0.93 });
+    if (cargo) m.color.setRGB(0.54, 0.79, 0.96);
+    if (key === 'scroll') {
+      m.emissive.setHex(0xb3e2f2);
+      m.emissiveIntensity = 0.55;
+    }
+    if (key === 'stairs') {
+      m.emissive.setHex(0x8aaabd);
+      m.emissiveIntensity = 0.23;
     }
     if (key === 'vine') {
       m.map = leaves;
@@ -28,9 +35,9 @@ export function materials(patcher: LightMaterialPatcher, cobbles: T.Texture, lea
     }
     if (key === 'window') {
       m.side = T.DoubleSide;
-      m.color.setHex(0x6c5134);
-      m.emissive.setHex(0xc67935);
-      m.emissiveIntensity = 0.75;
+      m.color.setHex(0x4e4235);
+      m.emissive.setHex(0x916e4d);
+      m.emissiveIntensity = 0.39;
     }
     if (glass) {
       m.emissive.setHex(0xffae44);
@@ -38,23 +45,44 @@ export function materials(patcher: LightMaterialPatcher, cobbles: T.Texture, lea
       m.color.setHex(0x392b18);
     }
     if (key === 'pipe') {
-      m.roughness = 0.42;
-      m.metalness = 0.15;
-      m.emissive.setHex(0x612707);
-      m.emissiveIntensity = 0.25;
+      m.roughness = 0.75;
+      m.metalness = 0.18;
+      m.color.setRGB(0.22, 0.69, 0.94);
     }
     patcher.patch(m, surface);
     const original = m.onBeforeCompile;
     const program = m.customProgramCacheKey();
     const cut = !glass && !special && surface !== 'floor';
     // The sim has no playable cells outside the quay. Fade the clamped border into the harbour.
-    m.customProgramCacheKey = () => program + (cut ? ':cut' : key === 'sea' ? ':tide' : ':quay');
+    m.customProgramCacheKey = () => program + (key === 'stairs' ? ':steps' : cargo ? ':cargo' : salt ? ':salt' : key === 'pipe' ? ':pipe' : '') + (cut ? ':cut' : key === 'sea' ? ':tide' : ':quay');
     m.onBeforeCompile = (shader, renderer) => {
       original.call(m, shader, renderer);
       shader.fragmentShader = shader.fragmentShader.replace('float kfTwilight =', `
         vec2 beyond = abs(kfAt - uKfXform.xy - 0.5 / uKfXform.zw) - 0.5 / uKfXform.zw;
         kfI *= ${key === 'sea' ? '0.' : '1. - smoothstep(0., 0.65, max(beyond.x, beyond.y))'};
         float kfTwilight =`);
+      if (key === 'stairs') {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance *= (1. - smoothstep(0.6, 4.1, -vKfWorld.z)) * (1. - abs(normalize(vKfNormal).x));`);
+      }
+      if (cargo || key === 'pipe' || salt) {
+        const gain = cargo ? '0.54' : salt ? '0.69' : '0.29';
+        shader.fragmentShader = shader.fragmentShader.replace('float kfAmount =', 'float kfAmount = ' + gain + ' *');
+        if (cargo) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+          vec3 grey = vec3(dot(outgoingLight, vec3(0.3, 0.59, 0.11)));
+          outgoingLight = mix(outgoingLight, grey, 0.28);
+          #include <opaque_fragment>`);
+      }
+      if (surface === 'floor' && key !== 'sea') {
+        shader.uniforms.uGateX = { value: gateX };
+        shader.fragmentShader = 'uniform float uGateX;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+          float run = max(0., vKfWorld.z);
+          float side = abs(vKfWorld.x - uGateX - 0.19 * run);
+          float spill = (1. - smoothstep(0.86, 1.08 + run * 0.27, side)) * (1. - smoothstep(0., 3.6, run));
+          outgoingLight += vec3(0.21, 0.35, 0.42) * spill * (1. - kfGate) * (0.46 + diffuseColor.r);
+          #include <opaque_fragment>`);
+      }
       if (!cut && key !== 'sea') return;
       shader.uniforms.uTide = time;
       shader.uniforms.uRipples = { value: cobbles };
@@ -66,12 +94,12 @@ export function materials(patcher: LightMaterialPatcher, cobbles: T.Texture, lea
         #endif
         vQuay = (modelMatrix * quayPos).xyz;
         #include <project_vertex>`);
-      shader.fragmentShader = 'varying vec3 vQuay; uniform vec2 uFocus; uniform float uTide; uniform sampler2D uRipples;\n' + shader.fragmentShader;
+      shader.fragmentShader = 'varying vec3 vQuay; uniform vec3 uFocus; uniform float uTide; uniform sampler2D uRipples;\n' + shader.fragmentShader;
       if (cut) shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
         #include <clipping_planes_fragment>
-        vec2 ray = vQuay.xz - uFocus;
+        vec2 ray = vQuay.xz - uFocus.xy;
         float depth = (ray.x + ray.y) * 0.5;
-        float height = vQuay.y - depth;
+        float height = vQuay.y - depth - uFocus.z;
         if (depth > 0.1 && abs(ray.x - ray.y) < 0.84 && height > 0.04 && height < 2.08
             && mod(gl_FragCoord.x + gl_FragCoord.y * 2., 4.) > 0.5) discard;`);
       else shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
@@ -90,5 +118,9 @@ export function materials(patcher: LightMaterialPatcher, cobbles: T.Texture, lea
     cache.set(id, m);
     return m;
   };
-  return { get, time, focus, dispose() { cache.forEach(m => m.dispose()); cobbles.dispose(); leaves.dispose(); } };
+  const glint = () => {
+    const scroll = cache.get('scroll');
+    if (scroll) scroll.emissiveIntensity = 0.36 + 0.73 * Math.pow(0.5 + 0.5 * Math.sin(time.value * 2.65), 12);
+  };
+  return { get, time, focus, glint, dispose() { cache.forEach(m => m.dispose()); cobbles.dispose(); leaves.dispose(); brine?.dispose(); } };
 }

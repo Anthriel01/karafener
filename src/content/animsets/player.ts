@@ -10,7 +10,7 @@ const player: CharacterAnimSet = {
     idle: loop('Idle_A', { rate: 0.8 }),
     /** No crouch-idle clip exists: one frame of the crouch walk is held and breathed procedurally. */
     crouchIdle: once('Crouching', { start: 0.02, fadeMs: 180 }),
-    sneak: gait('Crouching', s),
+    sneak: gait('Sneaking', s),
     walk: gait('Walking_A', s),
     run: gait('Running_B', s),
     'dagger-1': swing('Melee_1H_Attack_Slice_Diagonal', { start: 0.2, end: 0.95 }),

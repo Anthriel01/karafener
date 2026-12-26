@@ -5,11 +5,16 @@ import type { SimWorld } from '../contracts/world';
 import { claim } from './awards';
 import { clearEchoes, forgetEcho, leaveEcho, trackSafeDark } from './echo';
 import { visitPlaces } from './places';
+import { watchBossMark } from './bossMark';
+import { watchSeals } from './seals';
 
 export { createProgressionService, createProfile } from './service';
 export { xpToNext } from './xp';
+export { offeredSeals, roomSeals, sealsOf, SEAL_IDS, type RoomSeals, type SealId } from './seals';
 
 function listen(world: SimWorld): void {
+  watchSeals(world);
+  watchBossMark(world);
   const level = world.level.id;
   world.events.on('death', ({ actorId }) => {
     const actor = world.actor(actorId);

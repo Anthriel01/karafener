@@ -1,6 +1,6 @@
 /**
- * Which music layer should play. Rising tension follows quickly, falling tension waits, so the music
- * does not flap when a guard loses you for a moment. Pure.
+ * Which music layer should play. An alarm hits at once, a search swells in slowly, falling tension
+ * waits, so the music does not flap when a guard loses you for a moment. Pure.
  */
 import type { Awareness } from '../sim/contracts/view';
 
@@ -10,8 +10,15 @@ export type AudioMode = 'title' | 'playing' | 'paused' | 'upgrade' | 'dead' | 'e
 const RANK: Partial<Record<MusicState, number>> = { calm: 0, searching: 1, alerted: 2 };
 /** Time a lower tension must hold before the music follows it down, ms (by current state). */
 export const HOLD_MS: Partial<Record<MusicState, number>> = { alerted: 4000, searching: 6000 };
-/** Rising needs to hold this long, so a one-tick flicker does nothing, ms. */
+/** A search needs to hold this long, so a one-tick flicker does nothing, ms. An alarm does not wait. */
 export const RISE_MS = 120;
+
+/** How long the cross-fade into a layer takes, seconds: gradual cues build, sudden ones spike. */
+export function fadeSeconds(from: MusicState, to: MusicState): number {
+  if (to === 'alerted') return 0.05;
+  if (to === 'searching' && from === 'calm') return 2.5;
+  return 1.4;
+}
 
 export function musicTarget(
   mode: AudioMode,
@@ -58,7 +65,7 @@ export function createMusicDirector(initial: MusicState = 'silent') {
       const restart = falling ? (RANK[waiting] ?? from) >= from : waiting !== target;
       waitedMs = restart ? dtMs : waitedMs + dtMs;
       waiting = target;
-      if (waitedMs >= (falling ? (HOLD_MS[current] ?? 0) : RISE_MS)) {
+      if (waitedMs >= (falling ? (HOLD_MS[current] ?? 0) : target === 'alerted' ? 0 : RISE_MS)) {
         current = target;
         waitedMs = 0;
       }

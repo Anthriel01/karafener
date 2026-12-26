@@ -54,7 +54,7 @@ export interface SimEventMap {
   'hazard:ignited': { actorId: EntityId; attackId: string; pos: Vec2; radius: number };
   'armor:broken': { actorId: EntityId; ms: number };
   'checkpoint:reached': { checkpointId: string; pos: Vec2 };
-  'secret:found': { secretId: string; pos: Vec2; text: string };
+  'secret:found': { secretId: string; pos: Vec2 };
 
   // ---- requests between sim modules (handled synchronously; outer layers ignore them) ----
   'request:damage': DamageRequest;

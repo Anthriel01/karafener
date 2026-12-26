@@ -1,20 +1,22 @@
 import type { Rng } from '../../core/rng';
 import { createRng } from '../../core/rng';
 import type { LevelDef } from '../../sim/contracts/level';
+import type { ShiftRoom } from '../levels-next/shifts';
+import { floorRects, saltBanks, seat } from './saltworks';
 import { isAsset, fixtures } from './manifest';
 import { house, quarter, skins, type Piece, type Place } from './skins';
 
 function floor(place: Place, rng: Rng, level: LevelDef) {
-  for (const { rect, asset, y = 0 } of level.floors) {
+  for (const { rect: area, asset, y = 0 } of level.floors) for (const rect of floorRects(area, level.terrain)) {
     if (!isAsset(asset)) throw new Error('Unknown floor ' + asset);
     const cols = Math.max(1, Math.round(rect.w / 2.1)), rows = Math.max(1, Math.round(rect.d / 2.1));
     const w = rect.w / cols, d = rect.d / rows;
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const x = rect.x + w * (i + 0.5), z = rect.z + d * (j + 0.5);
       const roll = rng.next();
-      const key = asset !== 'floor/stone' ? asset
+      const key = asset === 'floor/salt' && roll < 0.19 ? 'floor/crust' : asset !== 'floor/stone' ? asset
         : roll < 0.16 ? 'floor/chipped' : roll < 0.19 ? 'floor/drain' : asset;
-      const turn = rng.int(4);
+      const turn = level.terrain && asset === 'floor/wood' ? 0 : rng.int(4);
       const height = key === 'floor/drain' ? 0.59 : 0.12;
       place(key, x, z, y - height, { size: turn % 2 ? [d, height, w] : [w, height, d],
         rot: turn * quarter, shade: rng.range(0.89, 1.06) });
@@ -47,6 +49,8 @@ function waterfront(place: Place, rng: Rng, { size: { w, d }, theme }: LevelDef)
         const at = (j + 0.5) * step;
         place('jetty', side ? bank + 1.28 : at, side ? at : bank + 1.28, -2.18,
           { size: [step, 1.42, 2.52], rot: side, shade: 0.61 });
+        if (j % 3 === 0) place('box', side ? bank + 0.2 : at, side ? at : bank + 0.2, -0.12,
+          { size: [1.06, 0.79, 0.73], rot: side, shade: 0.54 });
         if (j % 3 === 1 && (j !== 4 || side)) place('tun', side ? bank + 1.45 : at, side ? at : bank + 1.45, -0.98,
           { size: [2.8, 1.62, 1.9], rot: side, shade: 0.68 });
         if (j % 3 === 2) place('cask', side ? bank + 1.77 : at, side ? at : bank + 1.77, -0.97,
@@ -57,6 +61,10 @@ function waterfront(place: Place, rng: Rng, { size: { w, d }, theme }: LevelDef)
       continue;
     }
     const wharf = length * (side ? 0.26 : 0.65);
+    for (const offset of [-0.74, 0, 0.74]) {
+      place('box', side ? bank + 0.17 : wharf + offset, side ? wharf + offset : bank + 0.17, -0.12,
+        { size: [0.72, offset ? 0.85 : 0.66, 0.69], shade: 0.58, rot: side });
+    }
     for (let i = 0; i < (side ? 2 : 3); i++) {
       const out = bank + 1.23 + i * 2.45;
       place('jetty', side ? out : wharf, side ? wharf : out, -1.75, { rot: side, shade: 0.74 });
@@ -86,7 +94,6 @@ function oldTown(place: Place, rng: Rng, level: LevelDef) {
   const cx = gate ? gate.x + gate.w / 2 : w / 2;
   place('quay', w / 2 - 10, -9, -2.2, { size: [w + 20, 2.16, 18] });
   place('quay', -9, d / 2, -2.2, { size: [18, 2.16, d] });
-  if (gate) place('runner', cx, gate.d * 0.55, 0.002, { size: [2.28, 0.026, 1.74], rot: quarter });
   place('arch', cx, -0.46, 0, { size: [4.6, 4.2, 1.12] });
   place('stoneTrim', cx, 0.22, 0, { size: [3.15, 3.24, 0.56] });
   place('ledge', cx, -0.57, 4.18, { size: [4.86, 0.39, 1.36] });
@@ -129,7 +136,10 @@ function pipe(place: Place, x: number, z: number, y: number, length: number, rot
   const step = length / count;
   for (let i = 0; i < count; i++) {
     place('pipe', x + i * step * Math.sin(rot), z + i * step * Math.cos(rot), y,
-      { size: [0.17, step + 0.005, 0.19], rot, tilt: quarter, line });
+      { size: [0.106, step + 0.005, 0.115], rot, tilt: quarter, line });
+    const at = i * step + 0.09;
+    place('pipe', x + at * Math.sin(rot), z + at * Math.cos(rot), y,
+      { size: [0.21, 0.105, 0.19], rot, tilt: quarter, shade: 1.95 });
   }
 }
 
@@ -137,7 +147,17 @@ export function fixtureFor(type: string) {
   return Object.hasOwn(fixtures, type) ? fixtures[type as keyof typeof fixtures] : fixtures['street-lamp'];
 }
 
-function lights(place: Place, level: LevelDef) {
+function lights(place: Place, level: ShiftRoom) {
+  const hook = level.serviceHook;
+  if (hook) {
+    const target = level.lamps.find(l => l.id === hook.lampId)!;
+    const { x, z } = hook.pos;
+    const side = x > level.size.w * 0.65 ? -1 : 1;
+    const offset = fixtureFor(target.type).type === 'post' ? side : 0;
+    place('hook', x + offset - 0.57 * side, z, 0, { rot: -side * quarter });
+    pipe(place, x + offset, Math.min(z, target.pos.z), 0.1, Math.abs(target.pos.z - z), 0, target.id);
+    place('pipe', x + offset, z, 0, { size: [0.24, 0.43, 0.24], line: target.id });
+  }
   for (const { pos, type, id } of level.lamps) {
     const fixture = fixtureFor(type);
     const post = fixture.type === 'post';
@@ -147,7 +167,12 @@ function lights(place: Place, level: LevelDef) {
     const gate = Math.abs(x - level.size.w * 0.5) < 2.3;
     const southEast = level.theme === 'oilworks' && x > level.size.w / 2 && z > level.size.d / 2;
     const alongX = x < z;
-    if (gate || southEast) {
+    if (level.theme === 'saltworks') {
+      // Short local feeds terminate at the bed, avoiding any changes of elevation.
+      const length = Math.min(1.95, Math.max(0.42, z - 0.25));
+      pipe(place, x, z - length, 0.035, length, 0, id);
+      place('pipe', x, z - length, 0, { size: [0.24, 0.38, 0.24], line: id });
+    } else if (gate || southEast) {
       const bend = Math.min(level.size.w - 0.4, x + 2.55);
       pipe(place, bend, 0.13, 0.013, z - 0.13, 0, id);
       pipe(place, x, z, 0.013, bend - x, quarter, id);
@@ -177,10 +202,18 @@ function lights(place: Place, level: LevelDef) {
 export function district(level: LevelDef) {
   const rng = createRng([...level.id].reduce((n, c) => 31 * n + c.charCodeAt(0) | 0, 7));
   const pieces: Piece[] = [];
-  const place: Place = (asset, x, z, y, opts) => { pieces.push({ asset, x, z, y, ...opts }); };
+  const absolute: Place = (asset, x, z, y, opts) => { pieces.push({ asset, x, z, y, ...opts }); };
+  const place: Place = level.terrain ? (asset, x, z, y, opts) => {
+    const piece = { asset, x, z, y, ...opts };
+    seat(level, piece);
+    pieces.push(piece);
+  } : absolute;
   floor(place, rng, level);
-  waterfront(place, rng, level);
-  oldTown(place, rng, level);
+  if (level.theme === 'saltworks') saltBanks(absolute, rng, level);
+  else {
+    waterfront(absolute, rng, level);
+    oldTown(absolute, rng, level);
+  }
   for (const b of level.blockers) {
     if (!b.skin) continue;
     const fill = skins[b.skin];
@@ -195,5 +228,17 @@ export function district(level: LevelDef) {
     place('scroll', pos.x, pos.z, 0.012, { rot: rng.range(0, Math.PI), size: [0.65, 0.14, 0.18] });
   }
   lights(place, level);
+  for (const p of pieces) {
+    if (p.asset === 'skiff' || p.asset === 'ship' || p.asset === 'jetty' || p.asset === 'dam') {
+      p.shade = (p.shade ?? 1) * 0.34;
+    }
+    if ((p.z > level.size.d || p.x > level.size.w) && ['tun', 'cask', 'box', 'stack', 'sack', 'rope'].includes(p.asset)) {
+      p.shade = (p.shade ?? 1) * 0.47;
+    }
+    if (p.asset === 'pipe' && p.line) {
+      const lamp = level.lamps.find(l => l.id === p.line)!;
+      if (Math.hypot(p.x - lamp.pos.x, p.z - lamp.pos.z) > 2.35) delete p.line;
+    }
+  }
   return pieces;
 }

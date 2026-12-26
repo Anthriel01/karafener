@@ -1,12 +1,19 @@
 /**
  * WebAudio plumbing: buses, a capped voice pool, lazy loading with an m4a fallback, loop layers.
- *   sfx / ambience → sfx bus ┐
- *   music → duck → music bus ┴→ master → speakers
+ *
+ *   sfx, ambience → sfx bus ──────────────────┐
+ *   music → duck → music bus → gate → thin ───┴→ world (moment muffle) → held (tension muffle) ─┐
+ *   cues (heartbeat, breath, the death moment) → cue bus ───────────────────────────────────────┴→ master → hush → out
+ *
+ * Cues stay clear while the world is muffled; `hush` is the silence right before a peak.
  */
 import { LOOPS, SOUNDS, type LoopId, type SoundDef, type SoundId } from './sounds';
 
 const MAX_VOICES = 24;
 const FADE_S = 1.4;
+/** A filter at this frequency is not heard. */
+const OPEN_HZ = 20000;
+const UNDERWATER_HZ = 320;
 
 export interface Volumes {
   master: number;
@@ -21,6 +28,17 @@ interface Loop {
   level: number;
   stopAt: number;
   loading: boolean;
+  /** Seconds the change to `level` takes. */
+  fade: number;
+}
+
+export interface PlayOptions {
+  gain?: number;
+  pan?: number;
+  /** Seconds from now. */
+  delay?: number;
+  /** Bypasses the muffles. */
+  cue?: boolean;
 }
 
 /** AAC pads both ends with silence; loop only what carries signal. */
@@ -33,22 +51,64 @@ function signalBounds(buffer: AudioBuffer): { start: number; end: number } {
   return { start: first / buffer.sampleRate, end: (last + 1) / buffer.sampleRate };
 }
 
+interface Graph {
+  context: AudioContext;
+  master: GainNode;
+  hush: GainNode;
+  music: GainNode;
+  duck: GainNode;
+  gate: GainNode;
+  thin: BiquadFilterNode;
+  sfx: GainNode;
+  cue: GainNode;
+  moment: BiquadFilterNode;
+  held: BiquadFilterNode;
+}
+
+function buildGraph(context: AudioContext): Graph {
+  const gain = () => context.createGain();
+  const filter = (type: BiquadFilterType, hz: number) => {
+    const node = context.createBiquadFilter();
+    node.type = type;
+    node.frequency.value = hz;
+    node.Q.value = 0.5;
+    return node;
+  };
+  const graph: Graph = {
+    context,
+    master: gain(),
+    hush: gain(),
+    music: gain(),
+    duck: gain(),
+    gate: gain(),
+    thin: filter('highpass', 10),
+    sfx: gain(),
+    cue: gain(),
+    moment: filter('lowpass', OPEN_HZ),
+    held: filter('lowpass', OPEN_HZ),
+  };
+  graph.duck.connect(graph.music).connect(graph.gate).connect(graph.thin).connect(graph.moment);
+  graph.sfx.connect(graph.moment);
+  graph.moment.connect(graph.held).connect(graph.master);
+  graph.cue.connect(graph.master);
+  graph.master.connect(graph.hush).connect(context.destination);
+  return graph;
+}
+
 export function createEngine(volumes: Volumes) {
-  let context: AudioContext | null = null;
-  let master: GainNode;
-  let musicBus: GainNode;
-  let duckNode: GainNode;
-  let sfxBus: GainNode;
+  let graph: Graph | null = null;
   let ext: 'ogg' | 'm4a' = 'ogg';
   const buffers = new Map<string, Promise<AudioBuffer | null>>();
   const ready = new Map<string, AudioBuffer>();
   const loops = new Map<LoopId, Loop>();
-  const playing: { sound: SoundId; source: AudioBufferSourceNode }[] = [];
+  const playing: { sound: SoundId; source: AudioBufferSourceNode; cue: boolean }[] = [];
   const startedAt = new Map<SoundId, number>();
   let duckUntil = 0;
   let bed = 1;
   /** Last level scheduled on the duck node, so a frame loop does not pile up automation. */
   let ducked = -1;
+  let heldMuffle = false;
+  let thinned = false;
 
   const curve = (v: number) => v * v; // closer to how loudness is heard than a straight line
 
@@ -59,7 +119,7 @@ export function createEngine(volumes: Volumes) {
   }
 
   function load(name: string): Promise<AudioBuffer | null> {
-    const ctx = context;
+    const ctx = graph?.context;
     if (!ctx) return Promise.resolve(null);
     let buffer = buffers.get(name);
     if (!buffer) {
@@ -76,48 +136,52 @@ export function createEngine(volumes: Volumes) {
   }
 
   function applyVolumes(): void {
-    if (!context) return;
-    const now = context.currentTime;
-    master.gain.setTargetAtTime(curve(volumes.master), now, 0.03);
-    musicBus.gain.setTargetAtTime(curve(volumes.music), now, 0.03);
-    sfxBus.gain.setTargetAtTime(curve(volumes.sfx), now, 0.03);
+    if (!graph) return;
+    const now = graph.context.currentTime;
+    graph.master.gain.setTargetAtTime(curve(volumes.master), now, 0.03);
+    graph.music.gain.setTargetAtTime(curve(volumes.music), now, 0.03);
+    graph.sfx.gain.setTargetAtTime(curve(volumes.sfx), now, 0.03);
+    graph.cue.gain.setTargetAtTime(curve(volumes.sfx), now, 0.03);
+  }
+
+  /** Replaces whatever was scheduled on `param` with a ramp from where it is now. */
+  function ramp(param: AudioParam, points: readonly (readonly [seconds: number, value: number])[]): void {
+    const now = graph!.context.currentTime;
+    const from = param.value;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(from, now);
+    for (const [seconds, value] of points) param.linearRampToValueAtTime(value, now + seconds);
   }
 
   return {
     get context() {
-      return context;
+      return graph?.context ?? null;
     },
     /** Must first be called from a user gesture. */
     unlock() {
       if (typeof AudioContext === 'undefined') return;
-      if (!context) {
-        context = new AudioContext();
+      if (!graph) {
+        graph = buildGraph(new AudioContext());
         ext = new Audio().canPlayType('audio/ogg; codecs=vorbis') ? 'ogg' : 'm4a';
-        master = context.createGain();
-        musicBus = context.createGain();
-        duckNode = context.createGain();
-        sfxBus = context.createGain();
-        duckNode.connect(musicBus);
-        musicBus.connect(master);
-        sfxBus.connect(master);
-        master.connect(context.destination);
         applyVolumes();
         for (const def of Object.values(SOUNDS)) for (const file of def.files) void load(file);
+        // An alarm must hit at once, so no music layer may wait for its download.
+        for (const id of Object.keys(LOOPS)) void load(id);
       }
-      if (context.state === 'suspended') void context.resume();
+      if (graph.context.state === 'suspended') void graph.context.resume();
     },
     setVolumes(next: Volumes) {
       volumes = { ...next };
       applyVolumes();
     },
-    /** One shot. `gain` and `pan` place it; the sound's own volume comes from the bank. */
-    play(sound: SoundId, gain = 1, pan = 0) {
-      const ctx = context;
-      if (!ctx || ctx.state !== 'running' || gain < 0.02) return;
+    /** One shot; the sound's own volume comes from the bank. */
+    play(sound: SoundId, { gain = 1, pan = 0, delay = 0, cue = false }: PlayOptions = {}) {
+      const ctx = graph?.context;
+      if (!graph || !ctx || ctx.state !== 'running' || gain < 0.02) return;
       const def: SoundDef = SOUNDS[sound];
       const now = ctx.currentTime;
       if (now - (startedAt.get(sound) ?? -1) < (def.gapMs ?? 40) / 1000) return;
-      if (playing.filter((v) => v.sound === sound).length >= (def.voices ?? 3)) return;
+      if (delay === 0 && playing.filter((v) => v.sound === sound).length >= (def.voices ?? 3)) return;
       const file = def.files[Math.floor(Math.random() * def.files.length)] as string;
       const buffer = ready.get(file);
       if (!buffer) return void load(file);
@@ -132,40 +196,89 @@ export function createEngine(volumes: Volumes) {
       level.gain.value = def.volume * gain;
       const panner = ctx.createStereoPanner();
       panner.pan.value = pan;
-      source.connect(level).connect(panner).connect(sfxBus);
-      const voice = { sound, source };
+      source.connect(level).connect(panner).connect(cue ? graph.cue : graph.sfx);
+      const voice = { sound, source, cue };
       playing.push(voice);
       source.onended = () => {
         const at = playing.indexOf(voice);
         if (at >= 0) playing.splice(at, 1);
         panner.disconnect();
       };
-      source.start();
-      if (def.duck) this.duck(def.duck, buffer.duration);
+      source.start(now + delay);
+      if (def.duck) this.duck(def.duck, def.duckMs === undefined ? buffer.duration : def.duckMs / 1000);
     },
     /** Dip the music for a moment. */
     duck(amount: number, seconds: number) {
-      if (!context) return;
-      const now = context.currentTime;
+      if (!graph) return;
+      const now = graph.context.currentTime;
       duckUntil = now + Math.min(seconds, 2.5);
       ducked = bed * (1 - amount);
-      duckNode.gain.setTargetAtTime(ducked, now, 0.05);
+      graph.duck.gain.setTargetAtTime(ducked, now, 0.05);
+    },
+    /** Everything falls quiet for `seconds`, then comes back at once: play the peak after it. */
+    hush(seconds: number) {
+      if (!graph) return;
+      ramp(graph.hush.gain, [
+        [0.035, 0.02],
+        [seconds - 0.012, 0.02],
+        [seconds, 1],
+      ]);
+    },
+    /** A short underwater dip of the world (near escape). */
+    dip(hz: number, seconds: number) {
+      if (!graph) return;
+      ramp(graph.moment.frequency, [
+        [0.05, hz],
+        [seconds, hz],
+        [seconds + 0.18, OPEN_HZ],
+      ]);
+    },
+    /** The world sinks under water and the music drops away. */
+    sink(seconds: number) {
+      if (!graph) return;
+      ramp(graph.moment.frequency, [[seconds, UNDERWATER_HZ]]);
+      ramp(graph.gate.gain, [[seconds * 2, 0]]);
+    },
+    /** Back up: queued cues stop, the world clears and the music comes in harder than it left. */
+    surface() {
+      if (!graph) return;
+      for (const voice of playing.filter((v) => v.cue)) voice.source.stop();
+      ramp(graph.hush.gain, [[0.05, 1]]);
+      ramp(graph.moment.frequency, [[0.25, OPEN_HZ]]);
+      ramp(graph.gate.gain, [
+        [0.15, 1.35],
+        [1.6, 1.35],
+        [3.5, 1],
+      ]);
+    },
+    /** Last breath: sounds muffle while the player is nearly gone, the music thins while the boss is. */
+    tension(muffle: boolean, thin: boolean) {
+      if (!graph) return;
+      const now = graph.context.currentTime;
+      if (muffle !== heldMuffle) {
+        heldMuffle = muffle;
+        graph.held.frequency.setTargetAtTime(muffle ? 900 : OPEN_HZ, now, 0.25);
+      }
+      if (thin !== thinned) {
+        thinned = thin;
+        graph.thin.frequency.setTargetAtTime(thin ? 700 : 10, now, 0.5);
+      }
     },
     /** Music bed level outside of ducks (lower in menus). */
     setBed(level: number) {
       bed = level;
     },
-    /** Wanted level of each loop; anything not mentioned keeps its level. */
-    setLoop(id: LoopId, level: number) {
-      const ctx = context;
-      if (!ctx) return;
+    /** Wanted level of each loop; anything not mentioned keeps its level. `fade` in seconds. */
+    setLoop(id: LoopId, level: number, fade = FADE_S) {
+      const ctx = graph?.context;
+      if (!graph || !ctx) return;
       let loop = loops.get(id);
       if (!loop) {
         if (level <= 0) return;
         const gain = ctx.createGain();
         gain.gain.value = 0;
-        gain.connect(id.startsWith('music') ? duckNode : sfxBus);
-        loop = { source: null, gain, level: 0, stopAt: 0, loading: false };
+        gain.connect(id.startsWith('music') ? graph.duck : graph.sfx);
+        loop = { source: null, gain, level: 0, stopAt: 0, loading: false, fade };
         loops.set(id, loop);
       }
       const current = loop;
@@ -173,7 +286,7 @@ export function createEngine(volumes: Volumes) {
         current.loading = true;
         void load(id).then((buffer) => {
           current.loading = false;
-          if (!buffer || context !== ctx) return;
+          if (!buffer || graph?.context !== ctx) return;
           const source = ctx.createBufferSource();
           source.buffer = buffer;
           source.loop = true;
@@ -187,17 +300,17 @@ export function createEngine(volumes: Volumes) {
       }
       if (current.level === level) return;
       current.level = level;
-      current.gain.gain.setTargetAtTime(level * LOOPS[id], ctx.currentTime, FADE_S / 3);
-      current.stopAt = level > 0 ? 0 : ctx.currentTime + FADE_S * 2;
+      current.fade = fade;
+      ramp(current.gain.gain, [[fade, level * LOOPS[id]]]);
+      current.stopAt = level > 0 ? 0 : ctx.currentTime + fade + FADE_S;
     },
     /** Housekeeping once per frame. */
     tick() {
-      const ctx = context;
-      if (!ctx) return;
-      const now = ctx.currentTime;
+      if (!graph) return;
+      const now = graph.context.currentTime;
       if (now >= duckUntil && ducked !== bed) {
         ducked = bed;
-        duckNode.gain.setTargetAtTime(bed, now, 0.4);
+        graph.duck.gain.setTargetAtTime(bed, now, 0.4);
       }
       for (const loop of loops.values()) {
         if (loop.source && loop.level === 0 && now > loop.stopAt) {
@@ -208,11 +321,11 @@ export function createEngine(volumes: Volumes) {
       }
     },
     suspend() {
-      void context?.suspend();
+      void graph?.context.suspend();
     },
     close() {
-      void context?.close();
-      context = null;
+      void graph?.context.close();
+      graph = null;
       buffers.clear();
       ready.clear();
       loops.clear();

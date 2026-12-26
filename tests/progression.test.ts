@@ -65,7 +65,7 @@ describe('xp claims', () => {
   });
 
   it('pays a secret on interact, once', () => {
-    const rig = createRig({ level: { secrets: [{ id: 's', pos: PLAYER_START, text: 'x' }] } });
+    const rig = createRig({ level: { secrets: [{ id: 's', pos: PLAYER_START }] } });
     rig.run(5);
     expect(rig.player.xp).toBe(0);
     rig.press('interact');
@@ -84,7 +84,7 @@ describe('xp claims', () => {
 });
 
 describe('level up', () => {
-  const secrets = [{ id: 's', pos: PLAYER_START, text: 'x' }];
+  const secrets = [{ id: 's', pos: PLAYER_START }];
 
   it('offers two cards, the same ones for the same seed', () => {
     const offer = (seed: number) => {

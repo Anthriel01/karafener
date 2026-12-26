@@ -1,7 +1,7 @@
 import type { LevelDef } from '../../sim/contracts/level';
 import { levelStrings } from '../strings/levels';
 
-const { name, secret } = levelStrings.avlu;
+const { name } = levelStrings.avlu;
 const start = { x: 12, z: 15.25 };
 
 export default {
@@ -61,6 +61,6 @@ export default {
   playerStart: { pos: start, facing: Math.PI },
   exits: [{ rect: { x: 11.05, z: 0, w: 2.6, d: 1.6 }, to: 'gumruk-esik' }],
   checkpoints: [{ id: 'avlu', pos: start }],
-  secrets: [{ id: 'defter', pos: { x: 23, z: 3.6 }, text: secret }],
+  secrets: [{ id: 'defter', pos: { x: 23, z: 3.6 } }],
   hints: [{ rect: { x: 10, z: 12, w: 3.75, d: 2.3 }, key: 'Space', text: '' }],
 } satisfies LevelDef;

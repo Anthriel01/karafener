@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Anim lab</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0a171c; color: #d9cdb4; font: 13px/1.4 system-ui, sans-serif; }
+      canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+      #panel { position: fixed; left: 8px; top: 8px; max-width: 46vw; display: flex; flex-wrap: wrap; gap: 4px; }
+      #panel button { background: #17333a; color: #d9cdb4; border: 1px solid #a8562b; padding: 3px 7px; cursor: pointer; }
+      #panel button[aria-pressed='true'] { background: #a8562b; }
+      #panel label { display: flex; align-items: center; gap: 6px; width: 100%; }
+      #panel.hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="panel"></div>
+    <script type="module" src="./lab.ts"></script>
+  </body>
+</html>

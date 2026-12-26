@@ -37,6 +37,8 @@ export function createInput(options: InputOptions): InputSource {
     (e) => {
       // Never swallow browser shortcuts.
       if (e.ctrlKey || e.metaKey || e.altKey || !BOUND_CODES.has(e.code)) return;
+      // A key that just closed a picture or the death moment is spent.
+      if (e.defaultPrevented) return;
       if (e.code === 'Escape') {
         if (!e.repeat) options.onPause();
         return;

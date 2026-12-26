@@ -1,4 +1,3 @@
-import { uiStrings } from '../../content/strings/ui';
 import { art, button, el } from '../dom';
 import type { UiCallbacks } from '../types';
 import type { ModelOf, Screen } from './types';
@@ -7,7 +6,6 @@ import type { ModelOf, Screen } from './types';
 const ARM_MS = 350;
 
 export function upgradeScreen(model: ModelOf<'upgrade'>, callbacks: UiCallbacks): Screen {
-  const strings = uiStrings.upgrade;
   const openedAt = performance.now();
   let picked = false;
   const pick = (id: string) => {
@@ -29,14 +27,7 @@ export function upgradeScreen(model: ModelOf<'upgrade'>, callbacks: UiCallbacks)
       return node;
     }),
   );
-  const element = el(
-    'section',
-    'screen screen-upgrade',
-    el('p', 'quiet', strings.level(model.level)),
-    el('h2', 'heading', strings.title),
-    choices,
-    el('p', 'quiet', strings.hint),
-  );
+  const element = el('section', 'screen screen-upgrade', choices);
   return {
     element,
     onKey(event) {

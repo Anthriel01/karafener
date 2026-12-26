@@ -1,7 +1,8 @@
 /*
  * Owner: engineer D. The Guild's ledger of light and the soot that blots it out.
  * No cards, glass panels, gradients, rounded corners, drop shadows or glows.
- * Saffron means light or danger and nothing else. Sizes: 15 / 18 / 26 / 64 px.
+ * Saffron means light or danger and nothing else. Sizes: 15 / 18 / 26 / 64 units of --u, which is
+ * one pixel up to 768 px of height and grows with the screen beyond it.
  */
 @font-face {
   font-family: 'Grenze';
@@ -37,6 +38,7 @@
 }
 
 :root {
+  --u: max(1px, calc(100vh / 768));
   --ink: #0e1416;
   --petrol: #17333a;
   --bone: #d9cdb4;
@@ -58,7 +60,7 @@ body {
   overflow: hidden;
   background: var(--ink);
   color: var(--bone);
-  font: 400 18px/1.35 'Grenze', Georgia, serif;
+  font: 400 calc(18 * var(--u))/1.35 'Grenze', Georgia, serif;
   user-select: none;
 }
 #game {
@@ -104,9 +106,5 @@ kbd {
   *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
-  }
-  /* The death fuse is a countdown, not decoration. */
-  .fuse i {
-    animation-duration: 1500ms !important;
   }
 }

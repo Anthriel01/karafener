@@ -14,6 +14,8 @@ export interface SoundDef {
   gapMs?: number;
   /** Dips the music while it sounds: 0..1 amount. */
   duck?: number;
+  /** Length of that dip; default the length of the sound. */
+  duckMs?: number;
 }
 
 const numbered = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name}-${i + 1}`);
@@ -31,7 +33,8 @@ export const SOUNDS = {
   'bow-draw': { files: ['bow-draw'], volume: 0.45, vary: 0.05 },
   'bow-shoot': { files: ['bow-shoot'], volume: 0.6, vary: 0.05 },
   'arrow-land': { files: ['arrow-land'], volume: 0.55, vary: 0.08 },
-  absorb: { files: ['absorb'], volume: 0.75, vary: 0.04, duck: 0.3 },
+  // A lamp is a small thing: a light, short dip and no silence before it.
+  absorb: { files: ['absorb'], volume: 0.75, vary: 0.04, duck: 0.2, duckMs: 400 },
   snuff: { files: ['absorb'], volume: 0.5, rate: 1.2 },
   relight: { files: ['relight'], volume: 0.6 },
   dash: { files: ['dash'], volume: 0.5, vary: 0.07 },
@@ -63,7 +66,15 @@ export const SOUNDS = {
   'hazard-warn': { files: ['boss-throw'], volume: 0.5, rate: 1.35 },
   'boss-lost': { files: numbered('murmur', 2), volume: 0.65, rate: 0.68, voices: 1 },
   checkpoint: { files: ['ui-open'], volume: 0.32, rate: 0.8 },
-  death: { files: ['death'], volume: 0.8, voices: 1, duck: 0.9 },
+  'death-low': { files: ['death-low'], volume: 0.95, voices: 1 },
+  breath: { files: ['breath'], volume: 0.55, voices: 1, vary: 0.04 },
+  'death-bell': { files: ['death-bell'], volume: 0.45, voices: 1 },
+  secret: { files: ['echo'], volume: 0.65, rate: 1.25 },
+  'boss-final': { files: ['boss-phase'], volume: 0.95, rate: 0.72 },
+  // Watchmen's voices: most changes of mind are only these.
+  'voice-mutter': { files: numbered('murmur', 2), volume: 0.42, vary: 0.06, voices: 1, gapMs: 700 },
+  'voice-ask': { files: numbered('murmur', 2), volume: 0.42, rate: 1.18, vary: 0.04, voices: 1, gapMs: 700 },
+  'voice-tired': { files: numbered('murmur', 2), volume: 0.34, rate: 0.84, vary: 0.04, voices: 1, gapMs: 700 },
 } as const satisfies Record<string, SoundDef>;
 
 export type SoundId = keyof typeof SOUNDS;

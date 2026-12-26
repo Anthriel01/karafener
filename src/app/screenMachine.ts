@@ -4,8 +4,10 @@ import type { ScreenName } from '../ui/types';
 export type ScreenState = ScreenName;
 
 const TRANSITIONS: Readonly<Record<ScreenState, readonly ScreenState[]>> = {
-  title: ['playing', 'settings', 'credits'],
-  playing: ['paused', 'upgrade', 'dead', 'ending', 'title'],
+  title: ['opening', 'playing', 'settings', 'credits'],
+  opening: ['playing'],
+  bossCard: ['playing'],
+  playing: ['bossCard', 'paused', 'upgrade', 'dead', 'ending', 'title'],
   paused: ['playing', 'settings', 'title'],
   upgrade: ['playing', 'ending', 'title'],
   dead: ['playing', 'title'],

@@ -1,26 +1,32 @@
-/** In-game readouts. Every node is created once; updates only touch what changed. */
-import { uiStrings } from '../content/strings/ui';
+/**
+ * In-game readouts. The writing rule (DESIGN §11): the lantern, the foot ring, sound and icons say
+ * what is going on; the only words are the room's and the boss's names and a key hint.
+ */
+import { tMaybe } from '../content/strings';
 import type { ContentIndex } from '../sim/contracts/content';
-import type { SimEvent } from '../sim/contracts/events';
-import { PLAYER_ID, TICK_MS } from '../sim/contracts/types';
 import type { WorldView } from '../sim/contracts/view';
 import { el, setText } from './dom';
-import { crackPaths, threatSummary, wickFills } from './hudModel';
+import { crackPaths, onLastWick, wickFills, wickMark } from './hudModel';
 import { createLantern } from './lantern';
+import type { RoomInfo } from './types';
 
 const HEALTH_W = 220;
 const HEALTH_H = 14;
 const SVG = 'http://www.w3.org/2000/svg';
-const NOTE_MS = 2600;
 const ROOM_MS = 2800;
-const LADDER_TEXT_MS = 6000;
+
+/** `dying` keeps only the boss bar: how close it was is seen, not told. */
+export type HudMode = 'off' | 'on' | 'dying';
 
 export interface Hud {
   elements: HTMLElement[];
-  setVisible(visible: boolean): void;
+  setMode(mode: HudMode): void;
   update(view: WorldView, frameMs: number): void;
-  handleEvents(events: readonly SimEvent[], view: WorldView): void;
-  enterRoom(name: string): void;
+  enterRoom(name: string, info?: RoomInfo): void;
+  /** The end of the death moment takes the bar with it. */
+  fadeOut(amount: number): void;
+  /** Screen areas the HUD covers: nothing else may be drawn there. */
+  rects(): DOMRect[];
 }
 
 function path(className: string): SVGPathElement {
@@ -30,17 +36,11 @@ function path(className: string): SVGPathElement {
 }
 
 export function createHud(content: ContentIndex): Hud {
-  const strings = uiStrings.hud;
   const lantern = createLantern();
 
-  // Left: band, embers, mend charges, health and stamina.
-  const band = el('p', 'hud-band');
-  const exposed = el('p', 'hud-exposed', strings.exposed);
-  const embers = el('p', 'hud-embers');
-  const sneak = el('p', 'hud-sneak', strings.sneaking);
-  const tally = el('span', 'tally');
-  const mend = el('p', 'hud-mend', el('span', '', strings.mend), tally);
-  const status = el('div', 'hud-status', exposed, sneak, band, embers, mend);
+  // Left: mend charges beside the lantern, health and stamina below.
+  const tally = el('div', 'tally');
+  const status = el('div', 'hud-status', tally);
 
   const whole = path('health-whole');
   const broken = path('health-broken');
@@ -48,96 +48,55 @@ export function createHud(content: ContentIndex): Hud {
   svg.setAttribute('viewBox', `0 0 ${HEALTH_W} ${HEALTH_H}`);
   svg.setAttribute('class', 'health');
   svg.append(broken, whole);
-  const hpText = el('span', 'hp-value');
   const stamina = el('div', 'stamina', el('i'));
-  const vitals = el('div', 'hud-vitals', el('div', 'health-row', svg as unknown as Node, hpText), stamina);
+  const vitals = el('div', 'hud-vitals', svg as unknown as Node, stamina);
 
   // Top: boss wicks and room name.
   const bossName = el('p', 'boss-name');
   const wicks = el('div', 'wicks');
+  const notch = el('b', 'notch');
   const boss = el('div', 'hud-boss', bossName, wicks);
   const room = el('p', 'hud-room');
   const top = el('div', 'hud-top', boss, room);
 
-  // Top right: who is after you and the lamp alarm ladder.
-  const threat = el('p', 'hud-threat');
-  const ladder = el('p', 'hud-ladder');
-  const ladderDetail = el('p', 'hud-ladder-detail');
-  const ladderLine = el('i', 'ladder-line');
-  const ladderBox = el('div', 'ladder-box', ladder, ladderDetail, ladderLine);
-  const alarm = el('div', 'hud-alarm', threat, ladderBox);
-
   const hintKey = el('kbd', 'key');
   const hintText = el('span', 'hint-text');
   const hint = el('div', 'hud-hint', hintKey, hintText);
-  const notes = el('div', 'hud-notes');
 
-  const elements = [...lantern.elements, status, vitals, top, alarm, hint, notes];
+  const elements = [...lantern.elements, status, vitals, top, hint];
   boss.hidden = true;
   hint.hidden = true;
-  ladderBox.hidden = true;
 
-  let lastHp = '';
+  let mode: HudMode = 'off';
+  let lastHp = -1;
   let tallyState = '';
   let roomMs = 0;
-  /** Ticks of the player's snuffs that still count on the ladder (mirrors the sim window). */
-  let snuffs: number[] = [];
-  let ladderShownMs = 0;
-  let timedNotes: { node: HTMLElement; ms: number }[] = [];
-
-  const addNote = (text: string, className = '', ms = NOTE_MS) => {
-    const node = el('p', `note ${className}`.trim(), text);
-    notes.append(node);
-    timedNotes.push({ node, ms });
-    while (timedNotes.length > 3) timedNotes.shift()?.node.remove();
-  };
-
-  const responders = (step: number) => {
-    const counts = content.balance.alarmLadder.respondersByStep;
-    return counts[Math.min(step, counts.length) - 1] ?? 1;
-  };
+  let info: RoomInfo | undefined;
 
   function updateBoss(view: WorldView): void {
     const actor = view.actors.find((a) => a.isBoss && a.alive);
     boss.hidden = !actor;
     if (!actor || !content.bosses.has(actor.defId)) return;
     const def = content.bosses.get(actor.defId);
-    setText(bossName, def.name);
-    const fills = wickFills(
-      actor.hp / actor.maxHp,
-      def.phases.map((p) => p.atHpFraction),
-    );
+    setText(bossName, tMaybe(`actor.${actor.defId}`) ?? def.name);
+    const thresholds = def.phases.map((p) => p.atHpFraction);
+    const fraction = actor.hp / actor.maxHp;
+    const fills = wickFills(fraction, thresholds);
     while (wicks.children.length < fills.length) wicks.append(el('div', 'wick', el('i')));
     while (wicks.children.length > fills.length) wicks.lastElementChild?.remove();
+    const trembles = mode === 'dying' && onLastWick(fraction, thresholds);
     fills.forEach((fill, i) => {
       const wick = wicks.children[i] as HTMLElement;
       wick.style.setProperty('--fill', fill.toFixed(4));
       wick.classList.toggle('burning', fill > 0 && fill < 1);
       wick.classList.toggle('spent', fill === 0);
+      wick.classList.toggle('trembling', trembles && fill > 0);
     });
-  }
-
-  function updateAlarm(view: WorldView, frameMs: number): void {
-    const { level, count } = threatSummary(view.actors);
-    const label = level === 'none' ? '' : strings.threat[level];
-    setText(threat, count > 1 ? `${label} · ${count}` : label);
-    threat.dataset['level'] = level;
-
-    const windowTicks = content.balance.alarmLadder.windowMs / TICK_MS;
-    snuffs = snuffs.filter((t) => view.tick - t < windowTicks);
-    ladderShownMs = Math.max(0, ladderShownMs - frameMs);
-    const preview = view.absorbPreview;
-    ladderBox.hidden = !preview && snuffs.length === 0;
-    if (preview) {
-      setText(ladder, strings.ladderPreview(preview.alarmStep));
-      setText(ladderDetail, strings.ladderResponders(responders(preview.alarmStep)));
-    } else if (snuffs.length > 0) {
-      setText(ladder, strings.ladder(snuffs.length));
-      setText(ladderDetail, ladderShownMs > 0 ? strings.ladderResponders(responders(snuffs.length)) : '');
-    }
-    const last = snuffs.at(-1);
-    const left = preview || last === undefined ? 1 : 1 - (view.tick - last) / windowTicks;
-    ladderLine.style.transform = `scaleX(${left.toFixed(3)})`;
+    const mark = info?.bossMark == null ? null : wickMark(info.bossMark, thresholds);
+    if (!mark) return notch.remove();
+    notch.style.left = `${(mark.at * 100).toFixed(2)}%`;
+    const host = wicks.children[mark.wick];
+    if (host && notch.parentElement !== host) host.append(notch);
   }
 
   function updateHint(view: WorldView): void {
@@ -145,24 +104,25 @@ export function createHud(content: ContentIndex): Hud {
     const inside = view.level.hints?.find(
       (h) => pos.x >= h.rect.x && pos.x <= h.rect.x + h.rect.w && pos.z >= h.rect.z && pos.z <= h.rect.z + h.rect.d,
     );
-    hint.hidden = !inside;
-    if (!inside) return;
-    setText(hintKey, strings.keyName[inside.key] ?? inside.key);
-    setText(hintText, inside.text || (strings.hintByKey[inside.key] ?? ''));
+    hint.hidden = !inside || (info?.usedKeys.has(inside.key) ?? false);
+    if (!inside || hint.hidden) return;
+    setText(hintKey, tMaybe(`key.${inside.key}`) ?? inside.key);
+    setText(hintText, tMaybe(`hint.${inside.key}`) ?? inside.text);
   }
 
   return {
     elements,
-    setVisible(visible) {
-      for (const element of elements) element.classList.toggle('off', !visible);
+    setMode(next) {
+      mode = next;
+      for (const element of elements) {
+        element.classList.toggle('off', next === 'off' || (next === 'dying' && element !== top));
+        element.style.opacity = '';
+      }
+      top.classList.toggle('dying', next === 'dying');
     },
     update(view, frameMs) {
       const p = view.player;
       lantern.update(p);
-      setText(band, strings.band[p.band]);
-      setText(embers, strings.embers(p.embers, p.emberCap));
-      exposed.hidden = !p.lanternExposed;
-      sneak.hidden = !p.sneaking;
 
       const tallyNext = `${p.mendCharges}/${p.mendChargesMax}`;
       if (tallyNext !== tallyState) {
@@ -170,59 +130,37 @@ export function createHud(content: ContentIndex): Hud {
         tally.replaceChildren(
           ...Array.from({ length: p.mendChargesMax }, (_, i) => el('i', i < p.mendCharges ? '' : 'used')),
         );
-        mend.title = `${strings.mend} ${tallyNext}`;
       }
 
-      const hp = `${Math.ceil(Math.max(0, p.hp))}/${p.maxHp}`;
-      if (hp !== lastHp) {
-        lastHp = hp;
+      if (p.hp !== lastHp) {
+        lastHp = p.hp;
         const paths = crackPaths(p.hp / p.maxHp, HEALTH_W, HEALTH_H);
         whole.setAttribute('d', paths.whole);
         broken.setAttribute('d', paths.broken);
-        hpText.textContent = String(Math.ceil(Math.max(0, p.hp)));
       }
       const used = p.stamina < p.staminaMax - 0.5;
       stamina.classList.toggle('used', used);
       if (used) (stamina.firstElementChild as HTMLElement).style.transform = `scaleX(${(p.stamina / p.staminaMax).toFixed(3)})`;
 
       roomMs = Math.max(0, roomMs - frameMs);
-      room.classList.toggle('shown', roomMs > 0);
-      for (const note of timedNotes) note.ms -= frameMs;
-      for (const note of timedNotes.filter((n) => n.ms <= 0)) note.node.remove();
-      timedNotes = timedNotes.filter((n) => n.ms > 0);
+      room.classList.toggle('shown', roomMs > 0 && mode === 'on');
 
       updateBoss(view);
-      updateAlarm(view, frameMs);
       updateHint(view);
     },
-    handleEvents(events, view) {
-      for (const e of events) {
-        switch (e.type) {
-          case 'lamp:absorbed':
-            if (e.byId !== PLAYER_ID) break;
-            snuffs.push(view.tick);
-            ladderShownMs = LADDER_TEXT_MS;
-            break;
-          case 'xp:gained':
-            addNote(strings.xp(e.amount), 'note-xp');
-            break;
-          case 'checkpoint:reached':
-            addNote(strings.checkpoint);
-            break;
-          case 'secret:found':
-            addNote(`${strings.secret}: ${e.text}`, 'note-secret', NOTE_MS * 2);
-            break;
-        }
-      }
-    },
-    enterRoom(name) {
+    enterRoom(name, next) {
+      info = next;
       setText(room, name);
       roomMs = ROOM_MS;
-      snuffs = [];
-      ladderShownMs = 0;
-      lastHp = tallyState = '';
-      for (const note of timedNotes) note.node.remove();
-      timedNotes = [];
+      lastHp = -1;
+      tallyState = '';
+    },
+    fadeOut(amount) {
+      top.style.opacity = String(1 - amount);
+    },
+    rects() {
+      if (mode !== 'on') return [];
+      return elements.filter((e) => !e.hidden).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
     },
   };
 }

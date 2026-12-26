@@ -2,7 +2,8 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { attackSound, resolveCues, surfaceAt } from '../src/audio/mapping';
-import { createMusicDirector, HOLD_MS, musicTarget } from '../src/audio/music';
+import { bossBrink, DEATH_CUES, lastBreath, PEAKS } from '../src/audio/moments';
+import { createMusicDirector, fadeSeconds, HOLD_MS, musicTarget } from '../src/audio/music';
 import { LOOPS, SOUNDS } from '../src/audio/sounds';
 import { spatialise } from '../src/audio/spatial';
 import { content } from '../src/content';
@@ -26,10 +27,9 @@ describe('music', () => {
     expect(musicTarget('ending', [])).toBe('ending');
   });
 
-  it('rises quickly and falls only after the tension has stayed down', () => {
+  it('jumps to the alarm and falls only after the tension has stayed down', () => {
     const director = createMusicDirector('calm');
-    expect(director.update('alerted', 60)).toBe('calm');
-    expect(director.update('alerted', 60)).toBe('alerted');
+    expect(director.update('alerted', 16)).toBe('alerted');
     const hold = HOLD_MS.alerted!;
     // Losing the player for a moment does not change the music.
     expect(director.update('calm', hold - 100)).toBe('alerted');
@@ -39,6 +39,12 @@ describe('music', () => {
     expect(director.update('searching', 100)).toBe('searching');
     expect(director.update('calm', HOLD_MS.searching! - 1)).toBe('searching');
     expect(director.update('calm', 1)).toBe('calm');
+  });
+
+  it('lets the search creep in and the alarm hit at once', () => {
+    expect(fadeSeconds('calm', 'searching')).toBeGreaterThanOrEqual(2);
+    expect(fadeSeconds('calm', 'searching')).toBeLessThanOrEqual(3);
+    expect(fadeSeconds('searching', 'alerted')).toBeLessThan(0.1);
   });
 
   it('ignores a one-tick flicker and switches to the boss at once', () => {
@@ -105,6 +111,31 @@ describe('sound mapping', () => {
     expect(spatialise({ x: 4, z: -4 }, listener, 45).pan).toBeGreaterThan(0.5);
     expect(spatialise({ x: -4, z: 4 }, listener, 45).pan).toBeLessThan(-0.5);
     expect(spatialise({ x: 40, z: 0 }, listener, 45).gain).toBe(0);
+  });
+});
+
+describe('staged moments', () => {
+  it('goes silent for 160-280 ms before each peak', () => {
+    for (const peak of Object.values(PEAKS)) {
+      expect(peak.hushMs).toBeGreaterThanOrEqual(160);
+      expect(peak.hushMs).toBeLessThanOrEqual(280);
+      expect(SOUNDS[peak.sound]).toBeDefined();
+    }
+  });
+
+  it('only ducks, briefly and lightly, for an ordinary lamp', () => {
+    expect(SOUNDS.absorb.duckMs).toBeLessThan(500);
+    for (const cue of DEATH_CUES) expect(SOUNDS[cue.sound]).toBeDefined();
+  });
+
+  it('knows the last breath and the boss on the brink', () => {
+    expect(lastBreath({ alive: true, hp: 19 })).toBe(true);
+    expect(lastBreath({ alive: true, hp: 20 })).toBe(false);
+    expect(lastBreath({ alive: false, hp: 0 })).toBe(false);
+    const boss = (hp: number, alive = true) => [{ isBoss: true, alive, hp, maxHp: 100 }] as unknown as WorldView['actors'];
+    expect(bossBrink(boss(9))).toBe(true);
+    expect(bossBrink(boss(10))).toBe(false);
+    expect(bossBrink(boss(0, false))).toBe(false);
   });
 });
 

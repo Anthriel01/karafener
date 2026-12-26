@@ -5,6 +5,7 @@ import type { PlayerCommand } from '../contracts/input';
 import type { SimWorld } from '../contracts/world';
 import { claim } from './awards';
 import { recordOf } from './record';
+import { stampSeals } from './seals';
 
 function rest(world: SimWorld): void {
   const record = recordOf(world);
@@ -27,7 +28,7 @@ function search(world: SimWorld): void {
     if (record.secrets.has(claimId)) continue;
     if (distance(secret.pos, player.pos) > balance.progression.secretRadiusM) continue;
     record.secrets.add(claimId);
-    world.emit('secret:found', { secretId: secret.id, pos: clone(secret.pos), text: secret.text });
+    world.emit('secret:found', { secretId: secret.id, pos: clone(secret.pos) });
     claim(world, claimId, balance.progression.rewards.secret);
   }
 }
@@ -48,11 +49,12 @@ function leave(world: SimWorld): void {
   const { roomXp, rewards } = balance.progression;
   claim(world, `room:${level.id}`, roomXp[level.id] ?? rewards.room);
 
-  if (exit.to === 'end') record.completed = true;
-  else {
+  // "completed" is the app's word, written once the ending has been seen.
+  if (exit.to !== 'end') {
     const first = content.levels.has(exit.to) ? content.levels.get(exit.to).checkpoints[0] : undefined;
     record.checkpoint = { levelId: exit.to, checkpointId: first?.id ?? '' };
   }
+  stampSeals(world);
   world.emit('room:exit', { exitIndex: index, to: exit.to });
 }
 

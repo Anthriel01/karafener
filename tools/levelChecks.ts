@@ -4,6 +4,7 @@ import type { Vec2 } from '../src/core/math';
 import type { ContentIndex } from '../src/sim/contracts/content';
 import type { LevelDef } from '../src/sim/contracts/level';
 
+import { checkTerrain } from './terrainChecks';
 import { isAsset } from '../src/content/environment/manifest';
 import { skins } from '../src/content/environment/skins';
 import { computeLayer } from '../src/sim/light/lamps';
@@ -17,6 +18,7 @@ export function checkLevel(level: LevelDef, content: ContentIndex): string[] {
   const radius = content.balance.player.radius;
   const fail = (message: string) => problems.push(`${level.id}: ${message}`);
 
+  if (level.terrain) checkTerrain(level).forEach(fail);
   const blocked = (p: Vec2, r: number): boolean =>
     p.x < r || p.z < r || p.x > level.size.w - r || p.z > level.size.d - r ||
     level.blockers.some((b) => circleIntersectsRect(p, r, b.rect));

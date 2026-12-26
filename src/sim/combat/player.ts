@@ -147,6 +147,7 @@ function strike(world: SimWorld, victim: ActorState, swing: Swing): void {
   }
   const { id: attackId, hitstopMs } = swing.def;
   applyDamage(world, { sourceId: PLAYER_ID, targetId: victim.id, attackId, damage, hitstopMs, kind: 'melee' });
-  if (breaks && victim.alive) react(victim, 'stagger', combat.emberBreakerStunMs);
+  // A boss does not flinch: the card would otherwise hold it still for the whole fight.
+  if (breaks && victim.alive && !victim.def.unflinching) react(victim, 'stagger', combat.emberBreakerStunMs);
   world.makeNoise(victim.pos, combat.noise.hitM, PLAYER_ID, 'combat');
 }

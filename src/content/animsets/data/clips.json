@@ -145,12 +145,12 @@
  },
  "Crouching": {
   "duration": 1.067,
-  "speed": 1.098,
+  "speed": 2.37,
   "phase": 0.25
  },
  "Sneaking": {
   "duration": 2.133,
-  "speed": 0.504,
+  "speed": 0.924,
   "phase": 0.188
  },
  "Dodge_Forward": {
@@ -164,27 +164,27 @@
  },
  "Walking_A": {
   "duration": 1.067,
-  "speed": 0.875,
+  "speed": 0.852,
   "phase": 0
  },
  "Walking_B": {
   "duration": 1.067,
-  "speed": 1.257,
+  "speed": 1.65,
   "phase": 0
  },
  "Walking_C": {
   "duration": 1.6,
-  "speed": 0.605,
+  "speed": 0.61,
   "phase": 0
  },
  "Running_A": {
   "duration": 0.8,
-  "speed": 3.308,
+  "speed": 3.257,
   "phase": 0
  },
  "Running_B": {
   "duration": 0.8,
-  "speed": 3.599,
+  "speed": 4.933,
   "phase": 0
  },
  "Skeletons_Taunt": {

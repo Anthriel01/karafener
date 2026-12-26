@@ -75,14 +75,12 @@ export const RULES: { [K in Kind]?: Rule<K> } = {
     return there(/bolt/.test(e.defId) ? 'crossbow-hit' : 'arrow-land', e.pos);
   },
   'awareness:changed': (e, view) => {
-    if (ALERT.has(e.to) && !ALERT.has(e.from)) return there('alert', posOf(view, e.actorId));
-    if (e.to === 'searching' && !ALERT.has(e.from)) return there('murmur', posOf(view, e.actorId));
-    return null;
+    // Every other change of mind is voiced by the bark director.
+    return ALERT.has(e.to) && !ALERT.has(e.from) ? there('alert', posOf(view, e.actorId)) : null;
   },
   'alarm:shout': (e) => there('shout', e.pos),
   'lamp:absorbed': (e) => there(e.byId === PLAYER_ID ? 'absorb' : 'snuff', e.pos),
   'lamp:relit': (e) => there('relight', e.pos),
-  'lamp:noticed': (e, view) => there('murmur', posOf(view, e.actorId)),
   // Lamps, echoes and burning bodies have events of their own; only a pool is left.
   'ability:absorbed': (e) => (e.kind === 'pool' ? there('snuff', e.pos) : null),
   'echo:claimed': (e) => there('echo', e.pos),
@@ -101,13 +99,10 @@ export const RULES: { [K in Kind]?: Rule<K> } = {
   'mend:started': () => here('mend'),
   'mend:done': () => here('mend-done'),
   'checkpoint:reached': () => here('checkpoint'),
-  'level:up': () => here('level-up'),
   'room:exit': () => here('door'),
   'boss:phase': () => here('boss-phase'),
-  'secret:found': () => here('ui-open'),
-  'player:died': () => here('death'),
-  // Silent on purpose: `noise` is what guards hear (the deed itself already sounded), and
-  // `xp:gained` always arrives with the deed that earned it.
+  // Silent on purpose: `noise` is what guards hear (the deed itself already sounded), `xp:gained`
+  // always arrives with its deed; level ups, secrets and death are staged moments (moments.ts).
 };
 
 export function resolveCues(events: readonly SimEvent[], view: WorldView): Cue[] {

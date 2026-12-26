@@ -1,7 +1,7 @@
 /**
  * Builds assets/audio/ from the CC0 / CC-BY packs under .downloads/deepseek-research.
  * Trims, normalises and encodes every file to .ogg (Vorbis) with an .m4a (AAC) fallback.
- * Run: node tools/build-audio.mjs   (needs ffmpeg on PATH)
+ * Run: node tools/build-audio.mjs [name...]   (needs ffmpeg on PATH; names limit what is rebuilt)
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, readdirSync } from 'node:fs';
@@ -28,14 +28,15 @@ function ffmpeg(args) {
 
 const TRIM = 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse';
 
-/** A layer is a source path or { src, ss, t, filter, gain, delayMs }. */
+/** A layer is a source path or { src | lavfi, ss, t, filter, gain, delayMs }; `lavfi` is an ffmpeg signal source. */
 function renderSfx(name, layers) {
   const list = layers.map((l) => (typeof l === 'string' ? { src: l } : l));
   const inputs = [];
   const chains = list.map((l, i) => {
     if (l.ss !== undefined) inputs.push('-ss', String(l.ss));
     if (l.t !== undefined) inputs.push('-t', String(l.t));
-    inputs.push('-i', join(SRC, l.src));
+    if (l.lavfi) inputs.push('-f', 'lavfi', '-i', l.lavfi);
+    else inputs.push('-i', join(SRC, l.src));
     const filters = ['aformat=sample_rates=44100:channel_layouts=mono', TRIM];
     if (l.filter) filters.push(l.filter);
     if (l.gain !== undefined) filters.push(`volume=${l.gain}dB`);
@@ -126,9 +127,18 @@ const SFX = {
   'boss-throw': [{ src: cc0('chain_02') }, { src: swish(13), filter: 'asetrate=44100*0.75,aresample=44100' }],
   'door': [rpg('doorOpen_1')],
   'echo': [{ src: cc0('spell_01'), t: 1.5, filter: 'afade=t=out:st=0.9:d=0.6' }],
-  'death': [
-    { src: fs('826338_candle_blown_out') },
-    { src: fs('454855_tolling_bell'), t: 3.5, filter: 'lowpass=f=900,afade=t=out:st=2:d=1.5', gain: -3 },
+  // The death moment (DESIGN 11): one low hit, a breath, a bell far away.
+  'death-low': [
+    { src: impact('impactSoft_heavy_001'), filter: 'asetrate=44100*0.45,aresample=44100,lowpass=f=170,apad=pad_dur=0.5' },
+    { src: impact('impactMetal_heavy_000'), filter: 'asetrate=44100*0.4,aresample=44100,lowpass=f=300', gain: -12 },
+  ],
+  // No recorded breath in the packs: shaped noise, one in and one out.
+  breath: [
+    { lavfi: 'anoisesrc=color=pink:duration=0.55:sample_rate=44100:seed=7', filter: 'highpass=f=500,lowpass=f=1900,afade=t=in:d=0.34,afade=t=out:st=0.36:d=0.19', gain: -6 },
+    { lavfi: 'anoisesrc=color=pink:duration=0.95:sample_rate=44100:seed=11', filter: 'highpass=f=220,lowpass=f=1000,afade=t=in:d=0.14,afade=t=out:st=0.2:d=0.75', delayMs: 680 },
+  ],
+  'death-bell': [
+    { src: fs('454855_tolling_bell'), t: 3.2, filter: 'highpass=f=150,lowpass=f=1500,aecho=0.8:0.6:120|290:0.35|0.22,afade=t=out:st=1.6:d=1.6' },
   ],
 };
 
@@ -145,9 +155,11 @@ const LOOPS = {
 
 if (!existsSync(SRC)) throw new Error(`Source packs not found: ${SRC}`);
 mkdirSync(OUT, { recursive: true });
+const only = new Set(process.argv.slice(2));
+const wanted = (name) => only.size === 0 || only.has(name);
 try {
-  for (const [name, layers] of Object.entries(SFX)) renderSfx(name, layers);
-  for (const [name, [src, options]] of Object.entries(LOOPS)) renderLoop(name, src, options);
+  for (const [name, layers] of Object.entries(SFX)) if (wanted(name)) renderSfx(name, layers);
+  for (const [name, [src, options]] of Object.entries(LOOPS)) if (wanted(name)) renderLoop(name, src, options);
 } finally {
   rmSync(TMP, { recursive: true, force: true });
 }

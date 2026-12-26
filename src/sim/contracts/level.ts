@@ -31,7 +31,13 @@ export interface SpawnDef {
   patrol?: PatrolPoint[];
 }
 
+/** Absolute elevations. Ramps interpolate along the positive axis, including both ends. */
+export type TerrainPatch =
+  | { kind: 'platform'; rect: Rect; y: number }
+  | { kind: 'ramp'; rect: Rect; axis: 'x' | 'z'; from: number; to: number };
+
 export interface LevelDef {
+  terrain?: TerrainPatch[];
   id: string;
   /** Player-facing name (from content/strings). */
   name: string;
@@ -48,6 +54,6 @@ export interface LevelDef {
   /** `to` is a level id or "end". */
   exits: { rect: Rect; to: string; requires?: 'none' | 'boss' }[];
   checkpoints: { id: string; pos: Vec2 }[];
-  secrets?: { id: string; pos: Vec2; text: string }[];
+  secrets?: { id: string; pos: Vec2 }[];
   hints?: { rect: Rect; key: string; text: string }[];
 }

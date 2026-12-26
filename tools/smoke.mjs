@@ -19,8 +19,10 @@ page.on('response', (r) => r.status() >= 400 && problems.push(`HTTP ${r.status()
 await page.goto(url, { waitUntil: 'networkidle' });
 if (shots) await page.screenshot({ path: `${shots}/title.png` });
 await page.getByRole('button', { name: 'Başla' }).click();
-// The title painting drains into the lantern before the room takes input.
+// The title painting drains into the lantern, then the opening plays; any key ends it.
 await page.waitForTimeout(1900);
+await page.keyboard.press('KeyK');
+await page.waitForTimeout(300);
 await page.keyboard.down('KeyD');
 await page.waitForTimeout(700);
 await page.keyboard.up('KeyD');

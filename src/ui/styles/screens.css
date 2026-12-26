@@ -22,19 +22,19 @@
 .heading {
   font-family: var(--title-face);
   font-weight: 400;
-  font-size: 64px;
+  font-size: calc(64 * var(--u));
   line-height: 1.05;
 }
 .subheading {
   font-family: var(--title-face);
   font-weight: 400;
-  font-size: 26px;
+  font-size: calc(26 * var(--u));
   margin: 26px 0 8px;
   border-bottom: 1px solid var(--rule);
   padding-bottom: 2px;
 }
 .quiet {
-  font-size: 15px;
+  font-size: calc(15 * var(--u));
   color: var(--bone-dim);
 }
 
@@ -63,7 +63,7 @@
   transition: border-color 140ms, color 140ms;
 }
 .item {
-  font-size: 26px;
+  font-size: calc(26 * var(--u));
 }
 .item:hover,
 .item:focus-visible,
@@ -87,12 +87,8 @@
   top: max(20px, 4vh);
   transition: opacity 200ms;
 }
-.tagline {
-  max-width: 24em;
-  font-size: 18px;
-}
 .screen-title .menu {
-  margin-top: 12px;
+  margin-top: calc(12 * var(--u));
   gap: 0;
 }
 .draining .title-column {
@@ -129,7 +125,7 @@
 .screen-paused {
   background: rgb(14 20 22 / 92%);
   display: grid;
-  grid-template-columns: minmax(260px, 340px) minmax(280px, 400px);
+  grid-template-columns: minmax(260px, calc(340 * var(--u))) minmax(280px, calc(400 * var(--u)));
   gap: 0 96px;
   justify-content: center;
   align-content: center;
@@ -138,13 +134,28 @@
   margin-top: 0;
 }
 .controls .row {
-  font-size: 15px;
+  font-size: calc(15 * var(--u));
   padding: 2px 0;
 }
+.owned {
+  margin-top: calc(18 * var(--u));
+}
 .owned li {
-  font-size: 15px;
-  display: inline-block;
-  margin-right: 16px;
+  display: flex;
+  align-items: baseline;
+  gap: calc(12 * var(--u));
+  padding: 1px 0;
+}
+.owned-name {
+  white-space: nowrap;
+}
+.screen-paused .stamp-row {
+  justify-content: flex-start;
+  margin-top: calc(28 * var(--u));
+}
+.screen-paused .stamp-ink {
+  width: calc(68 * var(--u));
+  height: calc(68 * var(--u));
 }
 
 .screen-settings,
@@ -156,7 +167,7 @@
 }
 .screen-settings .page,
 .screen-credits .page {
-  width: min(560px, calc(100vw - 48px));
+  width: min(calc(560 * var(--u)), calc(100vw - 48px));
   padding: 24px 0;
 }
 /* The way back stays on screen while the list scrolls under it. */
@@ -185,7 +196,7 @@
 }
 input[type='range'] {
   appearance: none;
-  width: 220px;
+  width: calc(220 * var(--u));
   height: 18px;
   margin: 0;
   background: transparent;
@@ -220,7 +231,7 @@ input[type='range']:focus-visible {
   outline-offset: 4px;
 }
 .credit-group p {
-  font-size: 15px;
+  font-size: calc(15 * var(--u));
 }
 .screen-credits .subheading {
   margin: 14px 0 4px;
@@ -233,10 +244,8 @@ input[type='range']:focus-visible {
   align-items: center;
   justify-content: center;
   text-align: center;
-  animation: blot 200ms ease-out;
-}
-.screen-upgrade .heading {
-  margin-bottom: 8px;
+  /* The cards wait out the held breath (audio peak "upgrade"). */
+  animation: blot 200ms 180ms ease-out backwards;
 }
 .choices {
   display: flex;
@@ -247,7 +256,7 @@ input[type='range']:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: min(360px, 42vw);
+  width: min(calc(360 * var(--u)), 42vw);
   padding: 8px 32px 18px;
   background: none;
   border: 0;
@@ -265,18 +274,18 @@ input[type='range']:focus-visible {
   outline: none;
 }
 .engraving {
-  width: min(280px, 36vh);
-  height: min(280px, 36vh);
+  width: min(calc(280 * var(--u)), 36vh);
+  height: min(calc(280 * var(--u)), 36vh);
   object-fit: contain;
   mix-blend-mode: screen;
 }
 .choice-name {
   font-family: var(--title-face);
-  font-size: 26px;
+  font-size: calc(26 * var(--u));
 }
 .choice-text {
   max-width: 17em;
-  font-size: 18px;
+  font-size: calc(18 * var(--u));
 }
 .key {
   display: inline-block;
@@ -285,7 +294,7 @@ input[type='range']:focus-visible {
   margin-right: 10px;
   border: 1px solid var(--copper);
   font-family: 'Grenze', Georgia, serif;
-  font-size: 15px;
+  font-size: calc(15 * var(--u));
   text-align: center;
   vertical-align: 2px;
 }
@@ -301,51 +310,6 @@ input[type='range']:focus-visible {
   }
 }
 
-/* Death. */
-.screen-dead {
-  cursor: pointer;
-  text-shadow: var(--keyline);
-}
-.screen-dead .backdrop {
-  object-position: 50% 50%;
-  opacity: 0.72;
-  animation: veil-in 200ms ease-out;
-}
-.death-text {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 9vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
-}
-.screen-dead.no-art .death-text {
-  top: 0;
-  bottom: 0;
-  justify-content: center;
-}
-.cause {
-  font-size: 26px;
-}
-.fuse {
-  width: 220px;
-  height: 2px;
-  margin-top: 10px;
-}
-.fuse i {
-  display: block;
-  height: 100%;
-  background: var(--bone);
-  animation: burn linear forwards;
-}
-@keyframes burn {
-  to {
-    transform: scaleX(0);
-  }
-}
 @keyframes veil-in {
   from {
     opacity: 0;
@@ -363,7 +327,7 @@ input[type='range']:focus-visible {
   position: absolute;
   right: max(24px, 6vw);
   top: max(20px, 4vh);
-  width: min(440px, 40vw);
+  width: min(calc(440 * var(--u)), 40vw);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -378,4 +342,34 @@ input[type='range']:focus-visible {
   right: 0;
   left: 0;
   margin: auto;
+}
+
+/* Ending: the rooms' seals, lower left, away from the ledger. */
+.seal-column {
+  position: absolute;
+  left: max(24px, 4vw);
+  bottom: max(20px, 4vh);
+  padding: calc(12 * var(--u)) calc(18 * var(--u));
+  background: rgb(14 20 22 / 86%);
+}
+.room-seal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(24 * var(--u));
+  border-bottom: 1px solid var(--rule);
+  padding: calc(4 * var(--u)) 0;
+}
+.room-seal .stamp-row {
+  gap: calc(14 * var(--u));
+  justify-content: flex-end;
+}
+.room-seal .stamp {
+  font-size: calc(15 * var(--u));
+  gap: 0;
+  min-width: calc(52 * var(--u));
+}
+.room-seal .stamp-ink {
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
 }

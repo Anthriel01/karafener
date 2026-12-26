@@ -21,14 +21,32 @@ export interface Telemetry {
 
 const empty = (): Telemetry => ({ version: 1, bosses: {}, levels: {}, deaths: [], attacks: {} });
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Counters by id; a row that is not one starts again, a bad number becomes 0. */
+function counters<K extends string>(value: unknown, fields: readonly K[]): Record<string, Record<K, number>> {
+  if (!isObject(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([id, row]) => {
+      if (!isObject(row)) return [];
+      const numbers = fields.map((f) => [f, Number.isFinite(row[f]) ? (row[f] as number) : 0]);
+      return [[id, Object.fromEntries(numbers) as Record<K, number>]];
+    }),
+  );
+}
+
 function parse(text: string | null): Telemetry {
   if (!text) return empty();
   try {
-    const data = JSON.parse(text) as Partial<Telemetry>;
-    if (data.version !== 1 || !data.bosses || !data.levels || !Array.isArray(data.deaths) || !data.attacks) {
-      return empty();
-    }
-    return data as Telemetry;
+    const data: unknown = JSON.parse(text);
+    if (!isObject(data) || data.version !== 1) return empty();
+    return {
+      version: 1,
+      bosses: counters(data.bosses, ['attempts', 'wins', 'fightMs']),
+      levels: counters(data.levels, ['ms', 'deaths']),
+      deaths: Array.isArray(data.deaths) ? (data.deaths.filter(isObject) as Telemetry['deaths']) : [],
+      attacks: counters(data.attacks, ['seen', 'hit']),
+    };
   } catch {
     return empty();
   }

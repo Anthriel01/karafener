@@ -98,5 +98,9 @@ export type ProjectileState = Omit<Mutable<ProjectileView>, 'pos' | 'prevPos'> &
   ttlMs: number;
 };
 
-export type LightPoolState = Omit<Mutable<LightPoolView>, 'pos'> & { pos: Vec2 };
+export type LightPoolState = Omit<Mutable<LightPoolView>, 'pos'> & {
+  pos: Vec2;
+  /** Embers absorbing it yields; 1 when absent. */
+  embers?: number;
+};
 export type EchoState = Omit<Mutable<EchoView>, 'pos'> & { pos: Vec2 };

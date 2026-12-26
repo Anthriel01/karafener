@@ -19,6 +19,21 @@ const scene = pack.createScene('Kandiye');
 const buffer = pack.createBuffer();
 const surface = pack.createMaterial('patina').setRoughnessFactor(0.9);
 
+// Opt in explicitly. Never overwrite the customs kit when building the expansion.
+const salt = process.argv.includes('--salt');
+const saltPicks = {
+  'Dungeon-Remastered': { crust: 'floor_dirt_large', frost: 'floor_dirt_large_rocky', pan: 'floor_foundation_allsides' },
+  'Halloween-Bits': { hook: 'post' },
+  'fantasy-town-kit': { mill: 'watermill-wide', paddles: 'watermill', timber: 'pillar-wood',
+    shutter: 'wall-wood-detail-cross', shutterDoor: 'wall-wood-door', vent: 'wall-wood-window-small' },
+  'Medieval-Hexagon': { crystals: 'mountain_A', scatter: 'mountain_C', saltPile: 'hills_B' },
+  'pirate-kit': { dam: 'structure-fence', leanTo: 'structure-roof',
+    spade: 'tool-shovel' },
+  'medieval_village_extracted': { rail: 'Prop_WoodenFence_Single', kilnRoof: 'Roof_RoundTiles_4x6',
+    gable: 'Roof_FrontSupports', brace: 'Roof_Support2', truss: 'Wall_Plaster_WoodGrid' },
+  'fantasy_props_megakitstandard': { pail: 'Bucket_Wooden_1', chain: 'Chain_Coil' },
+};
+
 const picks = {
   'Dungeon-Remastered': {
     paving: 'floor_tile_large', chipped: 'floor_tile_small_broken_A', drain: 'floor_tile_grate',
@@ -72,6 +87,14 @@ async function atlas(tex: Texture) {
 // Keep the painted value gradients while moving saturated reds, blues and greens into the night palette.
 function grade(key: string, r: number, g: number, b: number, height: number) {
   const value = (r * 0.3 + g * 0.55 + b * 0.15) / 150;
+  if (salt) {
+    const pale = ['crust', 'frost', 'pan', 'crystals', 'scatter', 'saltPile'].includes(key);
+    const base = pale ? [228, 224, 202] : key === 'kilnRoof' || key === 'leanTo' ? [81, 109, 112]
+      : key === 'truss' && value > 0.8 ? [182, 175, 145] : b >= r ? [110, 126, 126] : [155, 110, 75];
+    const tone = pale ? 0.84 + value * 0.15 : 0.34 + value * 0.68;
+    const foot = key === 'crust' || key === 'frost' ? 1 : 0.62 + 0.38 * Math.min(1, height * 2.3);
+    return base.map(v => Math.round(255 * Math.pow(Math.min(1, v * tone * foot / 255), 2.2)));
+  }
   const metal = b >= r;
   let tint = metal ? [123, 142, 145] : [157, 122, 91];
   if (['paving', 'drain', 'chipped'].includes(key)) tint = [177, 185, 182];
@@ -98,8 +121,8 @@ function grade(key: string, r: number, g: number, b: number, height: number) {
   return tint.map(v => Math.round(255 * Math.pow(Math.min(1, v * (0.22 + value * 0.8) * foot / 255), 2.2)));
 }
 
-for (const [kit, names] of Object.entries(picks)) {
-  for (const [key, name] of Object.entries(names)) {
+for (const [kit, names] of Object.entries(salt ? saltPicks : picks)) {
+  for (const [key, name] of Object.entries(names as Record<string, string>)) {
     const doc = await load(kit, name);
     const { min, max } = getBounds(doc.getRoot().listScenes()[0]!);
     const pos: number[] = [], normal: number[] = [], colors: number[] = [], coords: number[] = [];
@@ -144,7 +167,7 @@ for (const [kit, names] of Object.entries(picks)) {
         .setAttribute('POSITION', pack.createAccessor().setType('VEC3').setArray(new Float32Array(pos)).setBuffer(buffer))
         .setAttribute('NORMAL', pack.createAccessor().setType('VEC3').setArray(new Float32Array(normal)).setBuffer(buffer))
         .setAttribute('COLOR_0', pack.createAccessor().setType('VEC3').setArray(new Uint8Array(colors)).setNormalized(true).setBuffer(buffer));
-      if (['paving', 'chipped', 'drain', 'vine'].includes(id)) primitive.setAttribute('TEXCOORD_0',
+      if (['paving', 'chipped', 'drain', 'vine', 'crust', 'frost'].includes(id)) primitive.setAttribute('TEXCOORD_0',
         pack.createAccessor().setType('VEC2').setArray(new Float32Array(coords)).setBuffer(buffer));
       scene.addChild(pack.createNode(id).setMesh(pack.createMesh(id).addPrimitive(primitive)));
     }
@@ -152,10 +175,15 @@ for (const [kit, names] of Object.entries(picks)) {
 }
 await pack.transform(weld(), prune({ keepAttributes: true }));
 await mkdir(output, { recursive: true });
-await io.write(join(output, 'kandiye.glb'), pack);
+await io.write(join(output, salt ? 'tuzhane.glb' : 'kandiye.glb'), pack);
 await mkdir('assets/textures', { recursive: true });
-await sharp(join(source, 'textures/ph-cobblestone_floor_04_diff_1k.jpg'))
-  .greyscale().linear(0.48, 134).webp({ quality: 85 }).toFile('assets/textures/quay.webp');
-await sharp(join(source, 'oga/medieval_village_extracted/Textures/T_VineLeaf.png'))
-  .resize(256).webp().toFile('assets/textures/leaves.webp');
+if (salt) {
+  await sharp(join(source, 'textures/acg-extracted/PavingStones049/PavingStones049_1K-JPG_Roughness.jpg'))
+    .greyscale().linear(0.48, 135).resize(768).webp({ quality: 85 }).toFile('assets/textures/salt.webp');
+} else {
+  await sharp(join(source, 'textures/ph-cobblestone_floor_04_diff_1k.jpg'))
+    .greyscale().linear(0.48, 134).webp({ quality: 85 }).toFile('assets/textures/quay.webp');
+  await sharp(join(source, 'oga/medieval_village_extracted/Textures/T_VineLeaf.png'))
+    .resize(256).webp().toFile('assets/textures/leaves.webp');
+}
 console.log('Packed', scene.listChildren().length, 'environment meshes');

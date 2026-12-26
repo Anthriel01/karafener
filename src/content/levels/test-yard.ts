@@ -33,7 +33,7 @@ const testYard: LevelDef = {
   playerStart: { pos: { x: 3, z: 12 }, facing: Math.PI / 2 },
   exits: [{ rect: { x: 19, z: 6, w: 1, d: 3 }, to: 'end', requires: 'none' }],
   checkpoints: [{ id: 'start', pos: { x: 3, z: 12 } }],
-  hints: [{ rect: { x: 1, z: 10, w: 4, d: 4 }, key: 'Shift', text: levelStrings.testYard.hintSneak }],
+  hints: [{ rect: { x: 1, z: 10, w: 4, d: 4 }, key: 'Shift', text: '' }],
 };
 
 export default testYard;

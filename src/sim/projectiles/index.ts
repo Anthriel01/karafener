@@ -113,7 +113,10 @@ function land(
   });
   const poolId = leaveLight(world, projectile, def);
   if (body) {
-    if (poolId !== null) world.state.get(projectilesKey).riding.push({ poolId, actorId: body.id });
+    if (poolId !== null) {
+      world.state.get(projectilesKey).riding.push({ poolId, actorId: body.id });
+      burnSpent(world, poolId, body);
+    }
     return false;
   }
   if (def.splashRadius !== undefined) return false;
@@ -122,6 +125,16 @@ function land(
   projectile.velocity = { x: 0, z: 0 };
   projectile.ttlMs = poolId === null ? def.stickMs : world.player.stats.arrowLightMs;
   return true;
+}
+
+/**
+ * An ember buried in a boss is spent: its light can still be put out, but gives nothing back.
+ * Otherwise arrows refill themselves from range and finish the fight alone.
+ */
+function burnSpent(world: SimWorld, poolId: EntityId, body: ActorState | PlayerState): void {
+  if (!('isBoss' in body) || !body.isBoss) return;
+  const pool = world.lightPools.find((p) => p.id === poolId);
+  if (pool) pool.embers = 0;
 }
 
 function splash(world: SimWorld, projectile: ProjectileState, payload: Payload, radius: number): void {

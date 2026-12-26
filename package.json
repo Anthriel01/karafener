@@ -15,7 +15,9 @@
     "lint": "eslint .",
     "sim": "vite-node tools/sim.ts",
     "smoke": "node tools/smoke.mjs",
-    "validate:levels": "vite-node tools/validate-levels.ts"
+    "validate:levels": "vite-node tools/validate-levels.ts",
+    "strings:export": "vite-node tools/strings.ts export",
+    "strings:import": "vite-node tools/strings.ts import"
   },
   "dependencies": {
     "three": "^0.188.0"

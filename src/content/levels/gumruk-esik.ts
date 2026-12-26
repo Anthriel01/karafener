@@ -1,7 +1,7 @@
 import type { LevelDef } from '../../sim/contracts/level';
 import { levelStrings } from '../strings/levels';
 
-const { name, secret } = levelStrings.esik;
+const { name } = levelStrings.esik;
 const start = { x: 10, z: 14.5 };
 
 export default {
@@ -51,5 +51,5 @@ export default {
   playerStart: { pos: start, facing: Math.PI },
   exits: [{ rect: { x: 8.7, z: 0, w: 2.6, d: 1.45 }, to: 'yaghane' }],
   checkpoints: [{ id: 'esik', pos: start }],
-  secrets: [{ id: 'vana', pos: { x: 1.3, z: 1.3 }, text: secret }],
+  secrets: [{ id: 'vana', pos: { x: 1.3, z: 1.3 } }],
 } satisfies LevelDef;

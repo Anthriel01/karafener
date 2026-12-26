@@ -1,0 +1,94 @@
+/** What the lab can play: fake sim actions with the real phase lengths. */
+import { content } from '../../content';
+import type { AttackShape } from '../../sim/contracts/content';
+
+export interface Move {
+  /** Ground speed, m/s, and travel direction relative to facing, degrees. */
+  speed?: number;
+  angle?: number;
+  sneaking?: boolean;
+  /** Action id with its phase lengths; repeats after a pause. */
+  action?: { id: string; windup: number; active: number; recover: number; shape?: AttackShape['kind'] };
+  shot?: string;
+  draw?: boolean;
+  guard?: boolean;
+  dead?: boolean;
+}
+
+const timing = (id: string, shape: AttackShape['kind'] = 'arc') => {
+  if (!content.attacks.has(id)) return { id, windup: 600, active: 90, recover: 600, shape };
+  const a = content.attacks.get(id);
+  return { id, windup: a.windupMs, active: a.activeMs, recover: a.recoverMs, shape: a.shape.kind };
+};
+const verb = (id: string, ms: number) => ({ id, windup: ms, active: 0, recover: 0 });
+/** Flinch-like sim actions only have a recovery. */
+const react = (id: string, ms: number) => ({ id, windup: 0, active: 0, recover: ms });
+const boss = (name: string) => ({ action: timing(`kandilci-${name}`) });
+
+export const MOVES: Record<string, Record<string, Move>> = {
+  hero: {
+    idle: {},
+    walk: { speed: 1.6 },
+    run: { speed: 4.2 },
+    runBack: { speed: 4.2, angle: 180 },
+    strafe: { speed: 4.2, angle: 90 },
+    sneak: { speed: 1.9, sneaking: true },
+    crouchIdle: { sneaking: true },
+    'dagger-1': { action: timing('dagger-1') },
+    'dagger-2': { action: timing('dagger-2') },
+    'dagger-3': { action: timing('dagger-3') },
+    takedown: { action: timing('takedown') },
+    draw: { draw: true },
+    drawWalk: { draw: true, speed: 1.9 },
+    dash: { action: { id: 'dash', windup: 200, active: 0, recover: 0 }, speed: 12 },
+    mend: { action: verb('mend', 1200) },
+    absorb: { action: verb('absorb', 900) },
+    hurt: { action: react('hurt', 220) },
+    death: { dead: true },
+  },
+  guard: {
+    idle: {},
+    walk: { speed: 1.4 },
+    run: { speed: 3.6 },
+    'guard-strike': { action: timing('guard-strike') },
+    guardUp: { guard: true },
+    block: { action: react('block', 200) },
+    stagger: { action: react('stagger', 800) },
+    relight: { action: verb('relight', 4000) },
+    startle: { action: verb('startle', 400) },
+    shout: { shot: 'shout' },
+    hurt: { action: react('hurt', 200) },
+    'takedown-victim': { action: verb('takedown-victim', 130), dead: true },
+    deathB: { dead: true },
+    death: { dead: true },
+  },
+  arbaletci: {
+    idle: {},
+    walk: { speed: 1.4 },
+    run: { speed: 3.6 },
+    'crossbow-shot': { action: timing('crossbow-shot') },
+    stagger: { action: react('stagger', 800) },
+    hurt: { action: react('hurt', 200) },
+    'takedown-victim': { action: verb('takedown-victim', 130), dead: true },
+    deathB: { dead: true },
+    death: { dead: true },
+  },
+  kandilci: {
+    idle: {},
+    walk: { speed: 1.6 },
+    run: { speed: 3 },
+    sweep: boss('sweep'),
+    thrust: boss('thrust'),
+    'whip-lead': boss('whip-lead'),
+    whip: boss('whip'),
+    oil: boss('oil'),
+    lantern: boss('lantern'),
+    ember: boss('ember'),
+    scan: boss('scan'),
+    blind: boss('blind'),
+    stagger: { action: react('stagger', 3000) },
+    relight: { action: verb('relight', 1500) },
+    ignite: { shot: 'ignite' },
+    death: { dead: true },
+  },
+};

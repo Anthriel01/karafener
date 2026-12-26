@@ -1,10 +1,9 @@
-import { uiStrings } from '../../content/strings/ui';
+import { LOCALE_NAMES, t, type StringKey } from '../../content/strings';
 import { button, el } from '../dom';
 import type { Settings, UiCallbacks } from '../types';
 import type { ModelOf, Screen } from './types';
 
 export function settingsScreen(model: ModelOf<'settings'>, callbacks: UiCallbacks): Screen {
-  const strings = uiStrings.settings;
   const current: Settings = { ...model.settings };
   const rows = el('div', 'ledger');
   const change = (patch: Partial<Settings>) => {
@@ -29,32 +28,36 @@ export function settingsScreen(model: ModelOf<'settings'>, callbacks: UiCallback
     rows.append(el('label', 'row', el('span', 'label', label), input, value));
   };
 
-  const toggle = (label: string, text: () => string, flip: () => Partial<Settings>) => {
+  const toggle = (label: StringKey, text: () => string, flip: () => Partial<Settings>) => {
     const node = button('value toggle', text(), () => {
+      callbacks.onSound('ui-confirm');
       change(flip());
       node.textContent = text();
-      callbacks.onSound('ui-confirm');
     });
-    node.setAttribute('aria-label', label);
-    rows.append(el('div', 'row', el('span', 'label', label), node));
+    node.setAttribute('aria-label', t(label));
+    rows.append(el('div', 'row', el('span', 'label', t(label)), node));
   };
+  const onOff = (key: 'screenShake' | 'reduceFlashes' | 'barks', label: StringKey) =>
+    toggle(
+      label,
+      () => t(current[key] ? 'settings.on' : 'settings.off'),
+      () => ({ [key]: !current[key] }),
+    );
 
-  slider('master', strings.master);
-  slider('music', strings.music);
-  slider('sfx', strings.sfx);
   toggle(
-    strings.screenShake,
-    () => (current.screenShake ? strings.on : strings.off),
-    () => ({ screenShake: !current.screenShake }),
+    'settings.language',
+    () => LOCALE_NAMES[current.language],
+    () => ({ language: current.language === 'tr' ? 'en' : 'tr' }),
   );
+  slider('master', t('settings.master'));
+  slider('music', t('settings.music'));
+  slider('sfx', t('settings.sfx'));
+  onOff('screenShake', 'settings.screenShake');
+  onOff('reduceFlashes', 'settings.reduceFlashes');
+  onOff('barks', 'settings.barks');
   toggle(
-    strings.reduceFlashes,
-    () => (current.reduceFlashes ? strings.on : strings.off),
-    () => ({ reduceFlashes: !current.reduceFlashes }),
-  );
-  toggle(
-    strings.sneakMode,
-    () => (current.sneakMode === 'hold' ? strings.sneakHold : strings.sneakToggle),
+    'settings.sneakMode',
+    () => t(current.sneakMode === 'hold' ? 'settings.sneakHold' : 'settings.sneakToggle'),
     () => ({ sneakMode: current.sneakMode === 'hold' ? 'toggle' : 'hold' }),
   );
 
@@ -64,15 +67,13 @@ export function settingsScreen(model: ModelOf<'settings'>, callbacks: UiCallback
     el(
       'div',
       'page',
-      el('h2', 'heading', strings.title),
       rows,
-      button('item', strings.export, () => callbacks.onExportTelemetry()),
-      el('p', 'quiet', strings.exportNote),
+      button('item', t('settings.export'), () => callbacks.onExportTelemetry()),
       el(
         'nav',
         'menu inline',
-        button('item', uiStrings.menu.back, () => callbacks.onBack()),
-        button('item', uiStrings.menu.credits, () => callbacks.onOpenCredits()),
+        button('item', t('menu.back'), () => callbacks.onBack()),
+        button('item', t('menu.credits'), () => callbacks.onOpenCredits()),
       ),
     ),
   );

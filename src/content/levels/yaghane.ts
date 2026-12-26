@@ -1,7 +1,7 @@
 import type { LevelDef } from '../../sim/contracts/level';
 import { levelStrings } from '../strings/levels';
 
-const { name, secret } = levelStrings.yaghane;
+const { name } = levelStrings.yaghane;
 const start = { x: 10, z: 14.65 };
 const keeper = 'usta';
 
@@ -26,5 +26,5 @@ export default {
   playerStart: { pos: start, facing: Math.PI },
   exits: [{ rect: { x: 8.7, z: 0, w: 2.6, d: 1.55 }, to: 'end', requires: 'boss' }],
   checkpoints: [{ id: 'yaghane-kapisi', pos: start }],
-  secrets: [{ id: 'yuzuk', pos: { x: 1.28, z: 1.25 }, text: secret }],
+  secrets: [{ id: 'yuzuk', pos: { x: 1.28, z: 1.25 } }],
 } satisfies LevelDef;

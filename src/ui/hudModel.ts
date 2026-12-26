@@ -1,41 +1,4 @@
 /** Pure HUD calculations (no DOM), so they are unit-testable. */
-import type { Awareness } from '../sim/contracts/view';
-
-export type ThreatLevel = 'none' | 'suspicious' | 'searching' | 'alerted';
-
-const RANK: Record<ThreatLevel, number> = { none: 0, suspicious: 1, searching: 2, alerted: 3 };
-
-export function threatOf(awareness: Awareness): ThreatLevel {
-  switch (awareness) {
-    case 'alerted':
-    case 'startled':
-      return 'alerted';
-    case 'searching':
-      return 'searching';
-    case 'suspicious':
-      return 'suspicious';
-    default:
-      return 'none';
-  }
-}
-
-/** The worst state among living enemies and how many are in it. */
-export function threatSummary(actors: readonly { alive: boolean; awareness: Awareness }[]): {
-  level: ThreatLevel;
-  count: number;
-} {
-  let level: ThreatLevel = 'none';
-  let count = 0;
-  for (const actor of actors) {
-    if (!actor.alive) continue;
-    const threat = threatOf(actor.awareness);
-    if (RANK[threat] > RANK[level]) {
-      level = threat;
-      count = 1;
-    } else if (threat === level && level !== 'none') count++;
-  }
-  return { level, count };
-}
 
 /**
  * Boss health as one wick per phase: fill 0..1 of each, first wick burns first.
@@ -47,6 +10,19 @@ export function wickFills(hpFraction: number, thresholds: readonly number[]): nu
     return Math.min(1, Math.max(0, (hpFraction - bottom) / Math.max(1e-6, top - bottom)));
   });
 }
+
+/** The wick and the place on it (0..1) where `hpFraction` of the boss's health ends. */
+export function wickMark(hpFraction: number, thresholds: readonly number[]): { wick: number; at: number } | null {
+  if (hpFraction <= 0 || hpFraction >= 1) return null;
+  const fills = wickFills(hpFraction, thresholds);
+  // The last wick still holding anything: every one after it is untouched.
+  const wick = fills.findIndex((fill) => fill > 0);
+  return wick < 0 ? null : { wick, at: fills[wick] as number };
+}
+
+/** Only the last wick is burning. */
+export const onLastWick = (hpFraction: number, thresholds: readonly number[]): boolean =>
+  hpFraction > 0 && hpFraction <= (thresholds.at(-1) ?? 0);
 
 /** Deterministic 0..1 noise for the crack shape. */
 const jitter = (i: number) => {

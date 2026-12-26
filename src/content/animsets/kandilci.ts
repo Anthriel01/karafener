@@ -14,6 +14,8 @@ const kandilci: CharacterAnimSet = {
     idle: loop('Melee_2H_Idle', { rate: 0.6 }),
     walk: gait('Walking_C', s),
     run: gait('Walking_B', s),
+    /** The pole stays in both hands on the move; a free swinging arm would drag its lantern. */
+    carry: loop('Melee_2H_Idle', { layer: 'upper', rate: 0.6 }),
     'kandilci-sweep': sweep,
     'kandilci-thrust': thrust,
     /** Double lash: a quick flat cut, then the late overhead one. */

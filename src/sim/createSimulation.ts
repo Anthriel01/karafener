@@ -16,8 +16,9 @@ import { createLightService, createLightSystem } from './light';
 import { createMovementSystem } from './movement';
 import { createNavService } from './nav';
 import { createPerceptionSystem } from './perception';
-import { createProgressionService, createProgressionSystem } from './progression';
+import { createProgressionService, createProgressionSystem, roomSeals } from './progression';
 import { createProjectileSystem } from './projectiles';
+import { createTensionSystem } from './tension';
 import { hashWorld } from './world/hash';
 import { World } from './world/World';
 
@@ -32,6 +33,7 @@ export function createSystems(): System[] {
     createProjectileSystem(),
     createLightSystem(),
     createPerceptionSystem(),
+    createTensionSystem(),
     createProgressionSystem(),
   ];
 }
@@ -59,5 +61,6 @@ export function createSimulation(options: SimulationOptions): Simulation {
     applyUpgrade: (id) => services.progression.applyUpgrade(world, id),
     snapshotProfile: () => services.progression.snapshotProfile(world),
     stateHash: () => hashWorld(world),
+    roomSeals: () => roomSeals(world),
   };
 }

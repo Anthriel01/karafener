@@ -12,3 +12,4 @@ export * from './world';
 export * from './system';
 export * from './behaviour';
 export * from './simulation';
+export * from './seals';

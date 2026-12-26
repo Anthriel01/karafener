@@ -3,6 +3,7 @@ import type { SimEvent } from './events';
 import type { PlayerCommand } from './input';
 import type { LevelDef } from './level';
 import type { PlayerProfile } from './profile';
+import type { RoomSeals } from './seals';
 import type { WorldView } from './view';
 
 export interface Simulation {
@@ -16,6 +17,8 @@ export interface Simulation {
   snapshotProfile(): PlayerProfile;
   /** Digest of the gameplay state; equal seeds and commands give equal hashes. */
   stateHash(): string;
+  /** The shadow seals of this room, as they stand now. */
+  roomSeals(): RoomSeals;
 }
 
 export interface SimulationOptions {

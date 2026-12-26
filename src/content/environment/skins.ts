@@ -1,6 +1,7 @@
 import type { Rng } from '../../core/rng';
 import type { Rect } from '../../core/math';
 import type { BlockerHeight } from '../../sim/contracts/level';
+import { saltSkins } from './saltworks';
 import type { AssetKey } from './manifest';
 
 export interface Piece {
@@ -15,11 +16,12 @@ export interface Piece {
   size?: [number, number, number];
   shade?: number;
   line?: string;
+  slope?: { axis: 'x' | 'z'; rise: number };
 }
 
 export type Place = (asset: AssetKey, x: number, z: number, y: number, options?: Omit<Piece, 'asset' | 'x' | 'z' | 'y'>) => void;
 export const quarter = Math.PI / 2;
-type Skin = (place: Place, rng: Rng, r: Rect, height: BlockerHeight) => void;
+export type Skin = (place: Place, rng: Rng, r: Rect, height: BlockerHeight) => void;
 
 const wall: Skin = (place, rng, { x, z, w, d }, height) => {
   const alongX = w >= d;
@@ -82,8 +84,9 @@ export function house(place: Place, rng: Rng, r: Rect, base: number, h: number, 
         } else {
           place(face, px, pz, y, { size: [step, rise, 0.38], rot, shade });
           if (face !== 'door' && rng.next() < 0.55) {
-            place('window', px, pz, y + (face === 'plaster' ? 0.58 : 0.48) * rise,
-              { tilt: quarter, rot, size: [step * 0.6, 1, rise * 0.56], shade: rng.range(0.48, 1) });
+            const glow = rng.range(0.48, 1);
+            if (glow > 0.76) place('window', px, pz, y + (face === 'plaster' ? 0.58 : 0.48) * rise,
+              { tilt: quarter, rot, size: [step * 0.6, 1, rise * 0.56], shade: glow });
           }
         }
         if (!j && face === 'door' && rng.next() < 0.62) {
@@ -115,6 +118,7 @@ const single = (asset: AssetKey, height: number): Skin => (place, rng, { x, z, w
 };
 
 export const skins: Record<string, Skin> = {
+  ...saltSkins,
   'wall/plaster': wall,
   'house/two-storey': (place, rng, r) => house(place, rng, r, 0, 6.3),
   'bales/tarred': cargo('bale'),

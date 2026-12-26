@@ -1,6 +1,6 @@
 import type { PlayerProfile } from '../contracts/profile';
 import type { ProgressionService } from '../contracts/services';
-import { offerCards } from './awards';
+import { canTake, offerCards } from './awards';
 import { recordOf } from './record';
 import { applyStats, buildStats } from './stats';
 import { xpToNext } from './xp';
@@ -16,6 +16,9 @@ export const createProfile = (): PlayerProfile => ({
   echoes: [],
   deaths: 0,
   completed: false,
+  seals: {},
+  bossBest: {},
+  pendingUpgradeChoices: [],
 });
 
 export function createProgressionService(): ProgressionService {
@@ -28,8 +31,10 @@ export function createProgressionService(): ProgressionService {
       player.xpToNext = xpToNext(profile.level, world.balance.progression);
       player.upgrades = [...profile.upgrades];
       player.mendCharges = player.stats.mendChargesPerRest;
-      // A choice left open by a reload or a room change is offered again.
-      offerCards(world);
+      // A choice left open by a reload or a room change is the same choice, not a new roll.
+      const open = profile.pendingUpgradeChoices.filter((id) => canTake(world, id));
+      if (open.length > 0 && player.level - 1 > player.upgrades.length) player.pendingUpgradeChoices = open;
+      else offerCards(world);
     },
     applyUpgrade(world, upgradeId) {
       const def = world.content.upgrades.get(upgradeId);
@@ -49,12 +54,15 @@ export function createProgressionService(): ProgressionService {
         level: world.player.level,
         xp: world.player.xp,
         upgrades: [...world.player.upgrades],
+        pendingUpgradeChoices: [...world.player.pendingUpgradeChoices],
         claimedXp: [...record.claimed],
         secrets: [...record.secrets],
         echoes: record.echoes,
         checkpoint: record.checkpoint,
         deaths: record.deaths,
         completed: record.completed,
+        seals: record.seals,
+        bossBest: record.bossBest,
       });
     },
   };

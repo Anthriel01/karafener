@@ -1,3 +1,4 @@
+import type { SealId } from './seals';
 import type { Vec2 } from './types';
 
 export interface EchoRecord {
@@ -7,6 +8,9 @@ export interface EchoRecord {
   embers: number;
   mendCharges: number;
 }
+
+/** No run gets this far; it only keeps a damaged save from looping the level-up maths. */
+export const MAX_LEVEL = 200;
 
 /** Progress that survives death and page reloads. Must stay plain JSON. */
 export interface PlayerProfile {
@@ -23,6 +27,12 @@ export interface PlayerProfile {
   echoes: EchoRecord[];
   deaths: number;
   completed: boolean;
+  /** Shadow seals earned, by level id (see sim/progression/seals). */
+  seals: Record<string, SealId[]>;
+  /** By level id: the boss health fraction left at the best try so far; removed on victory. */
+  bossBest: Record<string, number>;
+  /** The card offer still open, so a reload shows the same cards. */
+  pendingUpgradeChoices: string[];
 }
 
 /**

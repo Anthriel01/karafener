@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEATH_MS, Game, type GameDeps } from '../src/app/Game';
+import { DEATH } from '../src/app/deathMoment';
+import { Game, type GameDeps } from '../src/app/Game';
 import {
   defaultSettings,
   loadSave,
@@ -12,6 +13,8 @@ import {
 import { createScreenMachine } from '../src/app/screenMachine';
 import { createTelemetry, TELEMETRY_KEY } from '../src/app/telemetry';
 import { content } from '../src/content';
+import { BOSS_CARD_MS, OPENING } from '../src/content/cinematics';
+import { setLocale } from '../src/content/strings';
 import { emptyCommand } from '../src/sim/contracts/input';
 import { TICK_MS } from '../src/sim/contracts/types';
 import type { SimWorld } from '../src/sim/contracts/world';
@@ -64,13 +67,23 @@ describe('save', () => {
     expect(untouched?.run).toBeNull();
   });
 
+  it('adds the fields an older profile lacks', () => {
+    const { seals: _seals, bossBest: _best, ...old } = createProfile();
+    const run = { levelId: 'test-yard', profile: { ...old, xp: 40 }, stats: {} };
+    const data = readSave(JSON.stringify({ version: 2, settings: {}, run }), 'en');
+    expect(data?.run?.profile).toMatchObject({ xp: 40, seals: {}, bossBest: {} });
+    expect(data?.settings.language).toBe('en');
+    expect(data?.usedKeys).toEqual([]);
+  });
+
   it('repairs bad fields one by one', () => {
     const run = { levelId: 'test-yard', profile: createProfile(), stats: { deaths: 3, playMs: 'long' } };
     const data = readSave(JSON.stringify({ version: 2, settings: { music: 7, sfx: 'loud', sneakMode: 1 }, run }));
     expect(data?.settings).toEqual({ ...defaultSettings(), music: 1 });
     expect(data?.run?.stats).toMatchObject({ deaths: 3, playMs: 0 });
-    const broken = readSave(JSON.stringify({ version: 2, settings: {}, run: { levelId: 'x', profile: { level: 1 } } }));
-    expect(broken?.run).toBeNull();
+    // A profile with most of itself missing is filled in, not thrown away.
+    const partial = readSave(JSON.stringify({ version: 2, settings: {}, run: { levelId: 'x', profile: { level: 3 } } }));
+    expect(partial?.run?.profile).toEqual({ ...createProfile(), level: 3 });
   });
 });
 
@@ -101,16 +114,19 @@ describe('screen machine', () => {
 });
 
 describe('game flow', () => {
-  function start(stored: Record<string, string> = {}) {
+  function start(stored: Record<string, string> = {}, startLevelId = 'test-yard') {
     const { map, storage } = memory(stored);
     const shown: ScreenModel[] = [];
     const rooms: string[] = [];
     const downloads: string[] = [];
+    const sounds: string[] = [];
+    const words: number[] = [];
+    const fades: [number, unknown][] = [];
     const deps: GameDeps = {
       content,
       storage,
       seed: 1,
-      startLevelId: 'test-yard',
+      startLevelId,
       download: (_name, text) => void downloads.push(text),
       renderer: {
         render: () => {},
@@ -119,12 +135,17 @@ describe('game flow', () => {
         resize: () => {},
         reset: () => {},
         dispose: () => {},
+        setDeathFade: (progress, killer) => void fades.push([progress, killer]),
       },
       audio: {
         unlock: () => {},
         handleEvents: () => {},
         update: () => {},
         play: () => {},
+        playAt: () => {},
+        peak: (id) => void sounds.push(id),
+        die: () => void sounds.push('die'),
+        revive: () => void sounds.push('revive'),
         setVolumes: () => {},
         suspend: () => {},
         dispose: () => {},
@@ -134,6 +155,7 @@ describe('game flow', () => {
         updateHud: () => {},
         handleEvents: () => {},
         enterRoom: (name) => void rooms.push(name),
+        updateDeath: (frame) => void words.push(frame.word),
         dispose: () => {},
       },
       input: {
@@ -145,23 +167,62 @@ describe('game flow', () => {
       },
     };
     const game = new Game(deps);
+    /** A new game, past its opening. */
+    const play = () => {
+      game.onNewGame();
+      game.onSkipCinematic();
+    };
     const world = () => game.view as SimWorld;
     const step = () => game.frame(TICK_MS + 0.1);
-    return { game, world, step, shown, rooms, downloads, map };
+    return { game, play, world, step, shown, rooms, downloads, map, sounds, words, fades };
   }
 
   it('offers to continue only after a game has begun', () => {
     const first = start();
     expect(first.shown.at(-1)).toEqual({ screen: 'title', canContinue: false });
-    first.game.onNewGame();
+    first.play();
     expect(first.game.screen).toBe('playing');
     const second = start(Object.fromEntries(first.map));
     expect(second.shown.at(-1)).toEqual({ screen: 'title', canContinue: true });
   });
 
+  const wait = (game: Game, ms: number) => {
+    for (let left = ms; left > 0; left -= 100) game.frame(Math.min(100, left));
+  };
+
+  it('opens a new game with pictures that end by themselves or on a key, and never on continue', () => {
+    const first = start();
+    first.game.onNewGame();
+    expect(first.game.screen).toBe('opening');
+    wait(first.game, OPENING.totalMs - 100);
+    expect(first.game.screen).toBe('opening');
+    // The room waits behind the pictures.
+    expect(first.world().tick).toBe(0);
+    wait(first.game, 100);
+    expect(first.game.screen).toBe('playing');
+    expect(first.rooms).toHaveLength(1);
+
+    const second = start(Object.fromEntries(first.map));
+    second.game.onContinue();
+    expect(second.game.screen).toBe('playing');
+  });
+
+  it('shows the boss once, on the first way in only', () => {
+    const { game, play, world, step, shown } = start({}, 'yaghane');
+    play();
+    expect(game.screen).toBe('bossCard');
+    expect(shown.at(-1)).toEqual({ screen: 'bossCard', id: 'kandilci', name: 'Kandilci' });
+    wait(game, BOSS_CARD_MS);
+    expect(game.screen).toBe('playing');
+    world().emit('player:died', { pos: { x: 0, z: 0 }, byId: null, attackId: 'kandilci-sweep' });
+    step();
+    wait(game, DEATH.totalMs);
+    expect(game.screen).toBe('playing');
+  });
+
   it('pauses, restarts the room and quits', () => {
-    const { game, world, step, rooms } = start();
-    game.onNewGame();
+    const { game, play, world, step, rooms } = start();
+    play();
     step();
     game.onEscape();
     expect(game.screen).toBe('paused');
@@ -177,24 +238,48 @@ describe('game flow', () => {
     expect(game.screen).toBe('title');
   });
 
-  it('names the cause of death and gives control back within two seconds', () => {
-    const { game, world, step, shown, downloads } = start();
-    game.onNewGame();
-    world().emit('player:died', { pos: { x: 0, z: 0 }, byId: null, attackId: 'guard-strike' });
-    step();
+  const fall = (flow: ReturnType<typeof start>) => {
+    flow.play();
+    flow.world().emit('player:died', { pos: { x: 0, z: 0 }, byId: null, attackId: 'guard-strike' });
+    flow.step();
+  };
+  it('holds the death moment for its length and hands control straight back', () => {
+    const flow = start();
+    const { game, world, shown, downloads, sounds, words, fades, rooms } = flow;
+    fall(flow);
     expect(game.screen).toBe('dead');
-    expect(shown.at(-1)).toMatchObject({ screen: 'dead', death: { attackId: 'guard-strike' } });
-    expect(DEATH_MS).toBeLessThan(2000);
-    for (let ms = 0; ms < 2000 && game.screen === 'dead'; ms += 100) game.frame(100);
+    // Nothing about the cause is handed to the screen.
+    expect(shown.at(-1)).toEqual({ screen: 'dead' });
+    wait(game, DEATH.totalMs - 200);
+    expect(game.screen).toBe('dead');
+    expect(Math.max(...words)).toBe(1);
+    wait(game, 200);
     expect(game.screen).toBe('playing');
+    expect(world().tick).toBe(0);
+    expect(world().player.alive).toBe(true);
+    expect(sounds).toEqual(['die', 'revive']);
+    expect(fades.at(-1)).toEqual([0, null]);
+    expect(Math.max(...fades.map(([progress]) => progress))).toBe(1);
+    expect(rooms).toHaveLength(2);
     game.onExportTelemetry();
     const record = JSON.parse(downloads[0] ?? '{}');
     expect(record.deaths).toMatchObject([{ level: 'test-yard', attackId: 'guard-strike' }]);
   });
 
+  it('can be skipped only once it has been felt', () => {
+    const flow = start();
+    fall(flow);
+    wait(flow.game, DEATH.skipAfterMs - 100);
+    flow.game.onSkipDeath();
+    expect(flow.game.screen).toBe('dead');
+    wait(flow.game, 100);
+    flow.game.onSkipDeath();
+    expect(flow.game.screen).toBe('playing');
+  });
+
   it('stops for a level up and resumes after the pick', () => {
-    const { game, world, step, shown } = start();
-    game.onNewGame();
+    const { game, play, world, step, shown } = start();
+    play();
     const card = [...content.upgrades.all()][0]!.id;
     world().player.pendingUpgradeChoices = [card];
     step();
@@ -208,9 +293,21 @@ describe('game flow', () => {
     expect(world().player.upgrades).toEqual([card]);
   });
 
-  it('walks through an exit, and ends on "end" after pending cards', () => {
-    const { game, world, step, shown, map } = start();
-    game.onNewGame();
+  it('takes the browser language on a first visit and keeps the chosen one', () => {
+    const first = start();
+    first.game.onOpenSettings();
+    expect(first.shown.at(-1)).toMatchObject({ screen: 'settings', settings: { language: 'tr', barks: true } });
+    first.game.onSettings({ language: 'en', barks: false });
+    // The open screen is drawn again in the new language.
+    expect(first.shown.filter((m) => m.screen === 'settings')).toHaveLength(2);
+    expect(start(Object.fromEntries(first.map)).game.settings).toMatchObject({ language: 'en', barks: false });
+    expect(loadSave(memory().storage, 'en').settings.language).toBe('en');
+    setLocale('tr');
+  });
+
+  it('walks through an exit, and goes from the last door straight to the ending', () => {
+    const { game, play, world, step, shown, map } = start();
+    play();
     world().emit('room:exit', { exitIndex: 0, to: 'test-yard' });
     step();
     expect(game.screen).toBe('playing');
@@ -220,8 +317,7 @@ describe('game flow', () => {
     world().emit('room:exit', { exitIndex: 0, to: 'end' });
     world().player.pendingUpgradeChoices = [card];
     step();
-    expect(game.screen).toBe('upgrade');
-    game.onPickUpgrade(card);
+    // A card picked now would never be used.
     expect(game.screen).toBe('ending');
     expect(shown.at(-1)).toMatchObject({ screen: 'ending', stats: { deaths: 0 } });
     expect(JSON.parse(map.get(SAVE_KEY)!).run.profile.completed).toBe(true);

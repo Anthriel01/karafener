@@ -1,10 +1,10 @@
+/** Turkish room names for `content/levels`; screens translate by level id. */
+import levels from './tr/levels';
+
 export const levelStrings = {
-  testYard: {
-    name: 'Deneme Avlusu',
-    hintSneak: 'Shift basılı tut ya da C: sessiz yürü.',
-  },
-  sokak: { name: 'Gümrük Sokağı', secret: 'Kırık mühür. Yük çoktan geçmiş.' },
-  avlu: { name: 'Gümrük Avlusu', secret: 'Aynı yük iki kere tartılmış.' },
-  esik: { name: 'Yağhane Eşiği', secret: 'Boru sıcak. İçeride biri var.' },
-  yaghane: { name: 'Yağhane', secret: 'İs içinde bir bekçi yüzüğü.' },
+  testYard: { name: levels['level.test-yard.name'][0] },
+  sokak: { name: levels['level.gumruk-sokak.name'][0] },
+  avlu: { name: levels['level.gumruk-avlu.name'][0] },
+  esik: { name: levels['level.gumruk-esik.name'][0] },
+  yaghane: { name: levels['level.yaghane.name'][0] },
 } as const;

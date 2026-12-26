@@ -59,10 +59,28 @@ function order(rig: Rig, attackId: string, n: number): void {
   rig.run(n);
 }
 
+/**
+ * Every ember the arena can hand out in a five minute fight: a full lantern with both capacity cards,
+ * each brazier flame and relight, every thrown lantern at its fastest rate and a full stack of death
+ * shadows. The burning boss is left out: it only burns below 30 % hp, which bolts cannot reach alone.
+ */
+function embersInFiveMinutes(): number {
+  const { lantern, progression } = content.balance;
+  const flames = content.levels.get('yaghane').lamps.reduce((sum, entry) => {
+    const lamp = content.lamps.get(entry.type);
+    return sum + (1 + lamp.wicks) * (lamp.embers ?? lantern.emberPerLamp);
+  }, 0);
+  const throwing = content.attacks.get('kandilci-lantern');
+  const cycleMs = throwing.windupMs + throwing.activeMs + throwing.recoverMs + throwing.cooldownMs;
+  const lanterns = Math.floor(300_000 / cycleMs) + 1;
+  const shadows = progression.echo.maxStacked * progression.echo.embers;
+  return lantern.emberCap + 2 + flames + lanterns + shadows;
+}
+
 describe('arrows', () => {
   it('can never finish the boss on their own', () => {
     const best = content.balance.arrow.maxDamage * (content.bosses.get('kandilci').projectileDamageMultiplier ?? 1);
-    expect(24 * best).toBeLessThan(b.hp);
+    expect(embersInFiveMinutes() * best).toBeLessThan(0.6 * b.hp);
   });
 
   it('are weakened against it', () => {

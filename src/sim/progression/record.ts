@@ -11,6 +11,8 @@ export interface Record {
   checkpoint: PlayerProfile['checkpoint'];
   deaths: number;
   completed: boolean;
+  seals: PlayerProfile['seals'];
+  bossBest: PlayerProfile['bossBest'];
   /** Checkpoints rested at during this run. */
   visited: Set<string>;
   lastSafeDark: { pos: Vec2; tick: number } | null;
@@ -35,6 +37,8 @@ function load(world: SimWorld): Record {
     checkpoint: profile.checkpoint,
     deaths: profile.deaths,
     completed: profile.completed,
+    seals: structuredClone(profile.seals),
+    bossBest: { ...profile.bossBest },
     visited: new Set(resting === null ? [] : [resting]),
     lastSafeDark: null,
     exited: false,

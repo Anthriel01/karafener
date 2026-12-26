@@ -27,7 +27,7 @@ function candidates(world: SimWorld): Candidate[] {
   for (const pool of world.lightPools) {
     // Arrow light and thrown lanterns; burning oil and soot are not lanterns.
     if (pool.source === 'arrow' || pool.source === 'handlamp') {
-      out.push({ kind: 'pool', id: `pool:${pool.id}`, pos: pool.pos, embers: 1 });
+      out.push({ kind: 'pool', id: `pool:${pool.id}`, pos: pool.pos, embers: pool.embers ?? 1 });
     }
   }
   for (const echo of world.echoes) out.push({ kind: 'echo', id: echo.id, pos: echo.pos, embers: echo.embers });

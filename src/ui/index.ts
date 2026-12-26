@@ -1,17 +1,21 @@
-/** Owner: engineer D. Plain DOM: HUD plus one overlay screen at a time. */
+/** Owner: engineer D. Plain DOM: HUD, the layers over the world, and one overlay screen at a time. */
 import './styles/base.css';
 import './styles/screens.css';
 import './styles/hud.css';
+import './styles/moments.css';
 import type { ContentIndex } from '../sim/contracts/content';
+import { createBarkLayer } from './barks';
 import { createHud } from './hud';
+import { bossCardScreen, openingScreen, type CinematicScreen } from './screens/cinematic';
 import { creditsScreen } from './screens/credits';
-import { deathScreen } from './screens/death';
+import { deathScreen, type DeathScreen } from './screens/death';
 import { endingScreen } from './screens/ending';
 import { pauseScreen } from './screens/pause';
 import { settingsScreen } from './screens/settings';
 import { titleScreen } from './screens/title';
 import type { Screen } from './screens/types';
 import { upgradeScreen } from './screens/upgrade';
+import { createExitStamps } from './stamps';
 import type { ScreenModel, Ui, UiCallbacks } from './types';
 
 export type * from './types';
@@ -21,11 +25,14 @@ const NEXT_KEYS = new Set(['ArrowDown', 'KeyS']);
 
 export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: ContentIndex): Ui {
   const hud = createHud(content);
+  const barks = createBarkLayer();
+  const stamps = createExitStamps(() => callbacks.onSound('ui-confirm'));
   const abort = new AbortController();
   let screen: Screen | null = null;
+  let death: DeathScreen | null = null;
+  let cinematic: CinematicScreen | null = null;
   let name: ScreenModel['screen'] | null = null;
-  root.append(...hud.elements);
-  hud.setVisible(false);
+  root.append(barks.element, ...hud.elements, stamps.element);
 
   const plain = () => document.documentElement.dataset['reduceFlashes'] === 'true';
 
@@ -33,6 +40,10 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
     switch (model.screen) {
       case 'title':
         return titleScreen(model, callbacks, plain);
+      case 'opening':
+        return (cinematic = openingScreen(callbacks));
+      case 'bossCard':
+        return (cinematic = bossCardScreen(model, callbacks));
       case 'paused':
         return pauseScreen(model, callbacks);
       case 'settings':
@@ -42,7 +53,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
       case 'upgrade':
         return upgradeScreen(model, callbacks);
       case 'dead':
-        return deathScreen(model, callbacks);
+        return (death = deathScreen(callbacks));
       case 'ending':
         return endingScreen(model, callbacks);
       case 'playing':
@@ -81,33 +92,61 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
     { signal: abort.signal },
   );
 
+  const veil = (className: string) => {
+    const node = document.createElement('div');
+    node.className = className;
+    node.addEventListener('animationend', () => node.remove());
+    root.append(node);
+  };
+
   return {
     show(model) {
       const from = name;
       name = model.screen;
+      // A rebuilt screen (language change) keeps the focused row.
+      const focused = from === model.screen ? items().indexOf(document.activeElement as HTMLElement) : -1;
       screen?.dispose?.();
       screen?.element.remove();
+      death = null;
+      cinematic = null;
       screen = build(model);
       if (screen) {
         root.append(screen.element);
         // Keyboard users land on the first action; death and upgrade keys work without focus.
-        if (model.screen !== 'dead' && model.screen !== 'upgrade') items()[0]?.focus({ preventScroll: true });
-      } else if (from === 'title' || from === 'dead') {
+        if (model.screen !== 'dead' && model.screen !== 'upgrade' && !cinematic) {
+          items()[Math.max(0, focused)]?.focus({ preventScroll: true });
+        }
+      } else if (from === 'title' || from === 'opening' || from === 'bossCard') {
         // Come out of the dark instead of cutting to the room.
-        const veil = document.createElement('div');
-        veil.className = 'veil';
-        veil.addEventListener('animationend', () => veil.remove());
-        root.append(veil);
+        veil('veil');
+      } else if (from === 'dead') {
+        // The lantern's low flame opens the dark from the middle, where the hero stands.
+        veil('veil lantern-veil');
       }
-      hud.setVisible(model.screen === 'playing' || model.screen === 'upgrade');
+      if (model.screen === 'title' || model.screen === 'ending') stamps.clear();
+      hud.setMode(model.screen === 'playing' || model.screen === 'upgrade' ? 'on' : model.screen === 'dead' ? 'dying' : 'off');
+      barks.update([], () => []);
     },
-    updateHud: (view, frameMs) => hud.update(view, frameMs),
-    handleEvents: (events, view) => hud.handleEvents(events, view),
-    enterRoom: (roomName) => hud.enterRoom(roomName),
+    updateHud(view, frameMs) {
+      hud.update(view, frameMs);
+      stamps.update(frameMs, name === 'playing');
+    },
+    handleEvents(events) {
+      for (const event of events) {
+        if (event.type === 'room:sealed') stamps.show(event.offered, event.earned);
+      }
+    },
+    enterRoom: (roomName, info) => hud.enterRoom(roomName, info),
+    updateDeath(frame) {
+      death?.update(frame);
+      hud.fadeOut(frame.black);
+    },
+    updateCinematic: (ms) => cinematic?.update(ms),
+    updateBarks: (bubbles) => barks.update(bubbles, () => hud.rects()),
     dispose() {
       abort.abort();
       screen?.element.remove();
-      for (const element of hud.elements) element.remove();
+      for (const element of [barks.element, stamps.element, ...hud.elements]) element.remove();
     },
   };
 }

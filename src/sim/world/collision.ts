@@ -2,6 +2,7 @@
 import { closestPointOnRect, segmentIntersectsRect } from '../../core/geometry';
 import { clamp, type Rect, type Vec2 } from '../../core/math';
 import type { LevelDef } from '../contracts/level';
+import { heightAt } from './terrain';
 
 const ITERATIONS = 3;
 
@@ -57,6 +58,7 @@ export function hasLineOfSight(level: LevelDef, a: Readonly<Vec2>, b: Readonly<V
 
 /** Floor elevation under a point (highest matching floor, 0 when none). */
 export function floorHeightAt(level: LevelDef, p: Readonly<Vec2>): number {
+  if (level.terrain) return heightAt(level, p);
   let height = 0;
   for (const floor of level.floors) {
     const r = floor.rect;

@@ -6,7 +6,21 @@ function part(mesh: string, scale = 1, surface: 'floor' | 'wall' | 'prop' = 'pro
   return { mesh, url: kitUrl, scale, origin: 'bottom-centre', instancing, surface } as const;
 }
 
+export const saltUrl = 'models/environment/tuzhane.glb';
+function salt(mesh: string, surface: 'floor' | 'wall' | 'prop' = 'prop', scale = 1) {
+  return { ...part(mesh, scale, surface), url: saltUrl };
+}
+
 export const manifest = {
+  'floor/salt': salt('crust', 'floor'),
+  'floor/crust': salt('frost', 'floor'),
+  pan: salt('pan', 'wall'), hook: salt('hook'), mill: salt('mill'), paddles: salt('paddles'),
+  timber: salt('timber'), shutter: salt('shutter', 'wall'), shutterDoor: salt('shutterDoor', 'wall'),
+  vent: salt('vent', 'wall'), crystals: salt('crystals'), scatter: salt('scatter'),
+  dam: salt('dam'), leanTo: salt('leanTo', 'wall'), spade: salt('spade', 'prop', 0.63),
+  rail: salt('rail'), kilnRoof: salt('kilnRoof', 'wall'), gable: salt('gable', 'wall'),
+  brace: salt('brace'), truss: salt('truss', 'wall'), saltPile: salt('saltPile'),
+  pail: salt('pail', 'prop', 1.35), chain: salt('chain'),
   'floor/stone': part('paving', 1, 'floor'),
   'floor/chipped': part('chipped', 1, 'floor'),
   'floor/drain': part('drain', 1, 'floor'),

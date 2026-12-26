@@ -1,12 +1,10 @@
-/* In-game readouts. Nothing here takes the pointer. */
+/* In-game readouts, sized in --u so they grow with the screen. Nothing here takes the pointer. */
 .lantern,
 .lantern-back,
 .hud-status,
 .hud-vitals,
 .hud-top,
-.hud-alarm,
-.hud-hint,
-.hud-notes {
+.hud-hint {
   position: fixed;
   pointer-events: none;
   text-shadow: var(--keyline);
@@ -17,9 +15,7 @@
 .hud-status.off,
 .hud-vitals.off,
 .hud-top.off,
-.hud-alarm.off,
-.hud-hint.off,
-.hud-notes.off {
+.hud-hint.off {
   opacity: 0;
   visibility: hidden;
 }
@@ -27,10 +23,10 @@
 /* Lantern: the painting is on pure black, so screen blending drops the black. */
 .lantern,
 .lantern-back {
-  left: 20px;
-  bottom: 40px;
-  width: 132px;
-  height: 200px;
+  left: calc(20 * var(--u));
+  bottom: calc(40 * var(--u));
+  width: calc(132 * var(--u));
+  height: calc(200 * var(--u));
 }
 .lantern-back {
   background: rgb(14 20 22 / 90%);
@@ -97,60 +93,38 @@
   }
 }
 
+/* Sear charges: tally strokes beside the lantern. */
 .hud-status {
-  left: 162px;
-  bottom: 52px;
-  font-size: 15px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.hud-band,
-.hud-embers {
-  font-size: 18px;
-}
-.hud-exposed {
-  color: var(--saffron);
-}
-.hud-sneak {
-  color: var(--bone-dim);
-}
-.hud-mend {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  left: calc(164 * var(--u));
+  bottom: calc(48 * var(--u));
 }
 .tally {
   display: inline-flex;
-  gap: 4px;
+  gap: calc(6 * var(--u));
 }
 .tally i {
-  width: 2px;
-  height: 13px;
+  width: calc(3 * var(--u));
+  height: calc(18 * var(--u));
   background: var(--bone);
   box-shadow: 0 0 0 1px var(--ink);
   rotate: 8deg;
 }
 .tally i.used {
-  height: 2px;
-  margin-top: 6px;
-  width: 6px;
+  height: calc(3 * var(--u));
+  margin-top: calc(8 * var(--u));
+  width: calc(8 * var(--u));
   background: var(--bone-dim);
   rotate: -14deg;
 }
 
 .hud-vitals {
-  left: 24px;
-  bottom: 12px;
-}
-.health-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  left: calc(24 * var(--u));
+  bottom: calc(14 * var(--u));
 }
 .health {
-  width: 220px;
-  height: 14px;
+  display: block;
+  width: calc(220 * var(--u));
+  height: calc(14 * var(--u));
   overflow: visible;
   fill: none;
   /* Engraved keyline under the strokes. */
@@ -164,14 +138,10 @@
   stroke: var(--copper);
   stroke-width: 1.5;
 }
-.hp-value {
-  font-size: 15px;
-  min-width: 3ch;
-}
 .stamina {
-  width: 160px;
-  height: 2px;
-  margin-top: 4px;
+  width: calc(160 * var(--u));
+  height: calc(3 * var(--u));
+  margin-top: calc(5 * var(--u));
   opacity: 0;
   transition: opacity 160ms;
 }
@@ -186,28 +156,32 @@
 }
 
 .hud-top {
-  top: 14px;
+  top: calc(14 * var(--u));
   left: 50%;
   translate: -50%;
   text-align: center;
   white-space: nowrap;
 }
+/* During the death moment the bar stands above the dark. */
+.hud-top.dying {
+  z-index: 11;
+}
 .boss-name {
   font-family: var(--title-face);
-  font-size: 26px;
+  font-size: calc(26 * var(--u));
 }
 .wicks {
   display: flex;
   /* The first phase burns first, from the right end. */
   flex-direction: row-reverse;
   justify-content: center;
-  gap: 14px;
-  margin-top: 4px;
+  gap: calc(14 * var(--u));
+  margin-top: calc(4 * var(--u));
 }
 .wick {
   position: relative;
-  width: clamp(90px, 11vw, 190px);
-  height: 4px;
+  width: clamp(90px, 11vw, 260px);
+  height: calc(5 * var(--u));
   background: #3a3128;
   box-shadow: 0 0 0 1px var(--ink);
 }
@@ -222,53 +196,45 @@
 .wick.burning::after {
   content: '';
   position: absolute;
-  left: calc(var(--fill) * 100% - 2px);
-  top: -5px;
-  width: 4px;
-  height: 10px;
+  left: calc(var(--fill) * 100% - 2 * var(--u));
+  top: calc(-6 * var(--u));
+  width: calc(4 * var(--u));
+  height: calc(11 * var(--u));
   background: #f6cd7c;
   clip-path: polygon(50% 0, 100% 60%, 70% 100%, 20% 100%, 0 55%);
 }
+/* Where the best earlier try ended. */
+.notch {
+  position: absolute;
+  top: calc(-4 * var(--u));
+  bottom: calc(-4 * var(--u));
+  width: max(2px, calc(2 * var(--u)));
+  translate: -50%;
+  background: var(--bone);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+/* The last flame shivers before it goes. */
+.wick.trembling::after {
+  animation: tremble 130ms steps(2, end) infinite;
+}
+:root[data-reduce-flashes='true'] .wick.trembling::after {
+  animation: none;
+}
+@keyframes tremble {
+  50% {
+    translate: calc(1.5 * var(--u)) 0;
+    scale: 0.8 1.3;
+  }
+}
 .hud-room {
-  margin-top: 8px;
+  margin-top: calc(8 * var(--u));
   font-family: var(--title-face);
-  font-size: 26px;
+  font-size: calc(26 * var(--u));
   opacity: 0;
   transition: opacity 200ms;
 }
 .hud-room.shown {
   opacity: 1;
-}
-
-.hud-alarm {
-  top: 16px;
-  right: 20px;
-  text-align: right;
-}
-.hud-threat {
-  font-size: 18px;
-  min-height: 1.35em;
-}
-.hud-threat[data-level='alerted'] {
-  color: var(--saffron);
-  font-size: 26px;
-}
-.hud-threat[data-level='suspicious'] {
-  color: var(--bone-dim);
-}
-.ladder-box {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  font-size: 15px;
-  min-width: 120px;
-}
-.ladder-line {
-  width: 120px;
-  height: 2px;
-  margin-top: 4px;
-  background: var(--copper);
-  transform-origin: right;
 }
 
 .hud-hint {
@@ -277,31 +243,15 @@
   translate: -50%;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: calc(12 * var(--u));
   white-space: nowrap;
+  font-size: calc(18 * var(--u));
 }
 .hud-hint .key {
   margin: 0;
-  padding: 2px 12px;
-  font-size: 18px;
+  padding: calc(2 * var(--u)) calc(12 * var(--u));
+  font-size: calc(18 * var(--u));
   background: var(--ink);
-}
-.hint-text:empty {
-  display: none;
-}
-
-.hud-notes {
-  right: 20px;
-  bottom: 16px;
-  max-width: 24em;
-  text-align: right;
-  font-size: 15px;
-}
-.note {
-  animation: veil-in 160ms ease-out;
-}
-.note-secret {
-  font-size: 18px;
 }
 
 @media (max-width: 900px) {
