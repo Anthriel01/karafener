@@ -1,0 +1,36 @@
+# images: only assets/ is allowed
+*.png
+!assets/**/*.png
+
+# local reference images (third-party copyright, never published)
+references/
+
+# personal data, notes, backups
+personal/
+private/
+*.bak
+*.backup
+
+# secrets
+.env*
+*.key
+*.pem
+*credential*
+*token*.txt
+secrets.*
+*.local.json
+
+# general
+node_modules/
+__pycache__/
+.venv/
+dist/
+build/
+coverage/
+test-results/
+playwright-report/
+.downloads/
+*.log
+*.tmp
+tmp/
+.DS_Store
