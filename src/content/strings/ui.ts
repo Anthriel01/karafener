@@ -1,8 +1,9 @@
 /**
  * Owner: engineer D. All interface text: Turkish, second person singular, short and dry.
  * No exclamation marks. Casing is written by hand (İ/ı); never use CSS text-transform.
+ * Turkish is the source; a translation is another `UiStrings` object registered in `locales`.
  */
-export const uiStrings = {
+const tr = {
   gameTitle: 'Karafener',
   tagline: 'Şehir geceyi yasakladı. Sen geceyi geri çalıyorsun.',
 
@@ -38,7 +39,7 @@ export const uiStrings = {
     ['E', 'Kullan'],
     ['X', 'Vazgeç'],
     ['Esc', 'Duraklat'],
-  ] as const,
+  ] as ReadonlyArray<readonly [key: string, action: string]>,
 
   settings: {
     title: 'Ayarlar',
@@ -81,6 +82,14 @@ export const uiStrings = {
     xp: (amount: number) => `+${amount} tecrübe`,
     checkpoint: 'Buradan devam edersin',
     secret: 'Gizli not',
+    /** Key names as printed on a Turkish keyboard, where they differ from the level data. */
+    keyName: { Space: 'Boşluk' } as Record<string, string>,
+    /** What a key hint does, for hints that come without their own text. */
+    hintByKey: {
+      Q: 'Basılı tut, ışığı yut',
+      Shift: 'Sessiz yürü',
+      Space: 'Gölge adımı',
+    } as Record<string, string>,
   },
 
   death: {
@@ -91,12 +100,13 @@ export const uiStrings = {
   /** By attack id; missing ids fall back to the killer. */
   deathByAttack: {
     'guard-strike': 'Bekçinin sopası indi.',
-    'crossbow-bolt': 'Arbalet oku seni buldu.',
-    'arbaletci-bolt': 'Arbalet oku seni buldu.',
+    'crossbow-shot': 'Arbalet oku seni buldu.',
     'kandilci-sweep': 'Kandilci sırığını savurdu.',
     'kandilci-slam': 'Kandilci sırığını sapladı.',
     'kandilci-thrust': 'Kandilci sırığını sapladı.',
+    'kandilci-whip-lead': 'Kandilcinin ilk kamçısı seni yakaladı.',
     'kandilci-whip': 'Kandilcinin ikinci kamçısı geldi.',
+    'kandilci-blind': 'Körlemesine savurdu. Yine de buldu.',
     'kandilci-oil': 'Yağ izi altında tutuştu.',
     'kandilci-lantern': 'Fırlatılan fener seni yaktı.',
     'kandilci-ember': 'Kor çemberinden çıkamadın.',
@@ -127,6 +137,7 @@ export const uiStrings = {
       ['Müzik', [
         'deliberate concealment, northivanastan (CC0)',
         'I know your secret, Alexandr Zhelanov (CC-BY 3.0, kısaltıldı)',
+        'soundcloud.com/alexandr-zhelanov · creativecommons.org/licenses/by/3.0',
         'Boss Battle Theme, Cleyton Kauffman (CC0)',
         'Epic Boss Battle, Juhani Junkala (CC0)',
         'Moongate, Tsorthan Grove (CC0)',
@@ -148,6 +159,25 @@ export const uiStrings = {
       ]],
       ['Yazı', ['Grenze ve Grenze Gotisch, Omnibus-Type (SIL OFL 1.1)']],
       ['Resimler', ['Üretken görsel araçlarla bu oyun için hazırlandı.']],
-    ] as const,
+    ] as ReadonlyArray<readonly [heading: string, lines: readonly string[]]>,
   },
 } as const;
+
+/** The shape of `tr` with its literal texts widened, so another language fits it. */
+type Widen<T> = T extends string
+  ? string
+  : T extends (...args: infer A) => string
+    ? (...args: A) => string
+    : { readonly [K in keyof T]: Widen<T[K]> };
+
+export type UiStrings = Widen<typeof tr>;
+export type Locale = 'tr' | 'en';
+
+const locales: Partial<Record<Locale, UiStrings>> = { tr };
+
+/** A live binding: importers see the change. Call before the UI is built. */
+export let uiStrings: UiStrings = tr;
+
+export function setLocale(locale: Locale): void {
+  uiStrings = locales[locale] ?? tr;
+}

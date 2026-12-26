@@ -1,0 +1,68 @@
+/**
+ * Which music layer should play. Rising tension follows quickly, falling tension waits, so the music
+ * does not flap when a guard loses you for a moment. Pure.
+ */
+import type { Awareness } from '../sim/contracts/view';
+
+export type MusicState = 'silent' | 'calm' | 'searching' | 'alerted' | 'boss' | 'ending';
+export type AudioMode = 'title' | 'playing' | 'paused' | 'upgrade' | 'dead' | 'ending';
+
+const RANK: Partial<Record<MusicState, number>> = { calm: 0, searching: 1, alerted: 2 };
+/** Time a lower tension must hold before the music follows it down, ms (by current state). */
+export const HOLD_MS: Partial<Record<MusicState, number>> = { alerted: 4000, searching: 6000 };
+/** Rising needs to hold this long, so a one-tick flicker does nothing, ms. */
+export const RISE_MS = 120;
+
+export function musicTarget(
+  mode: AudioMode,
+  actors: readonly { alive: boolean; awareness: Awareness; isBoss: boolean }[],
+): MusicState {
+  if (mode === 'title') return 'calm';
+  if (mode === 'ending') return 'ending';
+  if (mode === 'dead') return 'silent';
+  let target: MusicState = 'calm';
+  for (const actor of actors) {
+    if (!actor.alive) continue;
+    if (actor.isBoss) return 'boss';
+    if (actor.awareness === 'alerted' || actor.awareness === 'startled') target = 'alerted';
+    else if (actor.awareness === 'searching' && target === 'calm') target = 'searching';
+  }
+  return target;
+}
+
+export function createMusicDirector(initial: MusicState = 'silent') {
+  let current = initial;
+  let waiting: MusicState = initial;
+  let waitedMs = 0;
+  return {
+    get state() {
+      return current;
+    },
+    /** Returns the state to play after `dtMs` of wanting `target`. */
+    update(target: MusicState, dtMs: number): MusicState {
+      if (target === current) {
+        waiting = current;
+        waitedMs = 0;
+        return current;
+      }
+      const from = RANK[current];
+      const to = RANK[target];
+      // Boss, ending, silence and leaving them happen at once.
+      if (from === undefined || to === undefined) {
+        current = waiting = target;
+        waitedMs = 0;
+        return current;
+      }
+      const falling = to < from;
+      // While falling, the wait carries over between lower targets (searching ↔ calm).
+      const restart = falling ? (RANK[waiting] ?? from) >= from : waiting !== target;
+      waitedMs = restart ? dtMs : waitedMs + dtMs;
+      waiting = target;
+      if (waitedMs >= (falling ? (HOLD_MS[current] ?? 0) : RISE_MS)) {
+        current = target;
+        waitedMs = 0;
+      }
+      return current;
+    },
+  };
+}

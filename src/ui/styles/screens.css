@@ -1,0 +1,381 @@
+/* Full-screen states. */
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--ink);
+  overflow: hidden;
+}
+.backdrop,
+.drain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Keeps the sky (title) and the lantern (drain) in frame on wide screens. */
+  object-position: 50% 30%;
+  pointer-events: none;
+}
+
+.title,
+.heading {
+  font-family: var(--title-face);
+  font-weight: 400;
+  font-size: 64px;
+  line-height: 1.05;
+}
+.subheading {
+  font-family: var(--title-face);
+  font-weight: 400;
+  font-size: 26px;
+  margin: 26px 0 8px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 2px;
+}
+.quiet {
+  font-size: 15px;
+  color: var(--bone-dim);
+}
+
+/* Plain lines of text; a copper rule marks the one you are on. */
+.menu {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 18px;
+}
+.menu.inline {
+  flex-direction: row;
+  gap: 32px;
+}
+.item,
+.toggle {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+  text-shadow: inherit;
+  transition: border-color 140ms, color 140ms;
+}
+.item {
+  font-size: 26px;
+}
+.item:hover,
+.item:focus-visible,
+.toggle:hover,
+.toggle:focus-visible {
+  border-bottom-color: var(--copper);
+  color: #f1e6cd;
+  outline: none;
+}
+.item.armed {
+  border-bottom-color: var(--bone);
+}
+
+/* Title: in the empty sky, top left. */
+.screen-title {
+  text-shadow: var(--keyline);
+}
+.title-column {
+  position: absolute;
+  left: max(32px, 4vw);
+  top: max(20px, 4vh);
+  transition: opacity 200ms;
+}
+.tagline {
+  max-width: 24em;
+  font-size: 18px;
+}
+.screen-title .menu {
+  margin-top: 12px;
+  gap: 0;
+}
+.draining .title-column {
+  opacity: 0;
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: var(--ink);
+  pointer-events: none;
+  animation: veil 200ms ease-out forwards;
+}
+@keyframes veil {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Ledger rows with ruled lines. */
+.ledger .row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid var(--rule);
+  padding: 3px 0;
+}
+.ledger dd {
+  text-align: right;
+}
+
+/* Pause: a ledger spread over the dimmed room. */
+.screen-paused {
+  background: rgb(14 20 22 / 92%);
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(280px, 400px);
+  gap: 0 96px;
+  justify-content: center;
+  align-content: center;
+}
+.page-right .subheading:first-child {
+  margin-top: 0;
+}
+.controls .row {
+  font-size: 15px;
+  padding: 2px 0;
+}
+.owned li {
+  font-size: 15px;
+  display: inline-block;
+  margin-right: 16px;
+}
+
+.screen-settings,
+.screen-credits {
+  display: flex;
+  justify-content: center;
+  align-items: safe center;
+  overflow-y: auto;
+}
+.screen-settings .page,
+.screen-credits .page {
+  width: min(560px, calc(100vw - 48px));
+  padding: 24px 0;
+}
+/* The way back stays on screen while the list scrolls under it. */
+.screen-credits .menu.inline {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: var(--ink);
+}
+.screen-settings .ledger {
+  margin: 18px 0 22px;
+}
+.screen-settings .ledger .row {
+  align-items: center;
+  min-height: 40px;
+}
+.screen-settings .label {
+  flex: 1;
+}
+.screen-settings .value {
+  min-width: 3ch;
+  text-align: right;
+}
+.screen-settings .menu.inline {
+  margin-top: 26px;
+}
+input[type='range'] {
+  appearance: none;
+  width: 220px;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--copper);
+}
+input[type='range']::-moz-range-track {
+  height: 2px;
+  background: var(--copper);
+}
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 6px;
+  height: 18px;
+  margin-top: -8px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bone);
+}
+input[type='range']::-moz-range-thumb {
+  width: 6px;
+  height: 18px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bone);
+}
+input[type='range']:focus-visible {
+  outline: 1px solid var(--bone);
+  outline-offset: 4px;
+}
+.credit-group p {
+  font-size: 15px;
+}
+.screen-credits .subheading {
+  margin: 14px 0 4px;
+}
+
+/* Upgrade: two engravings on facing pages; the screen opens like a soot stain. */
+.screen-upgrade {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  animation: blot 200ms ease-out;
+}
+.screen-upgrade .heading {
+  margin-bottom: 8px;
+}
+.choices {
+  display: flex;
+  margin: 8px 0 16px;
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(360px, 42vw);
+  padding: 8px 32px 18px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+  transition: border-color 140ms;
+}
+.choice + .choice {
+  border-left: 1px solid var(--rule);
+}
+.choice:hover,
+.choice:focus-visible {
+  border-bottom-color: var(--bone);
+  outline: none;
+}
+.engraving {
+  width: min(280px, 36vh);
+  height: min(280px, 36vh);
+  object-fit: contain;
+  mix-blend-mode: screen;
+}
+.choice-name {
+  font-family: var(--title-face);
+  font-size: 26px;
+}
+.choice-text {
+  max-width: 17em;
+  font-size: 18px;
+}
+.key {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 4px;
+  margin-right: 10px;
+  border: 1px solid var(--copper);
+  font-family: 'Grenze', Georgia, serif;
+  font-size: 15px;
+  text-align: center;
+  vertical-align: 2px;
+}
+@keyframes blot {
+  0% {
+    clip-path: polygon(46% 47%, 50% 42%, 53% 48%, 60% 46%, 55% 52%, 57% 58%, 50% 55%, 45% 60%, 46% 53%, 38% 52%);
+  }
+  55% {
+    clip-path: polygon(10% 16%, 46% -8%, 68% 14%, 108% 6%, 90% 52%, 104% 92%, 56% 86%, 24% 112%, 16% 72%, -12% 54%);
+  }
+  100% {
+    clip-path: polygon(-60% -60%, 50% -90%, 160% -60%, 190% 20%, 170% 60%, 160% 160%, 50% 190%, -60% 160%, -90% 80%, -90% 30%);
+  }
+}
+
+/* Death. */
+.screen-dead {
+  cursor: pointer;
+  text-shadow: var(--keyline);
+}
+.screen-dead .backdrop {
+  object-position: 50% 50%;
+  opacity: 0.72;
+  animation: veil-in 200ms ease-out;
+}
+.death-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.screen-dead.no-art .death-text {
+  top: 0;
+  bottom: 0;
+  justify-content: center;
+}
+.cause {
+  font-size: 26px;
+}
+.fuse {
+  width: 220px;
+  height: 2px;
+  margin-top: 10px;
+}
+.fuse i {
+  display: block;
+  height: 100%;
+  background: var(--bone);
+  animation: burn linear forwards;
+}
+@keyframes burn {
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Ending: stats written into the night sky, top right. */
+.screen-ending {
+  text-shadow: var(--keyline);
+}
+.screen-ending .backdrop {
+  object-position: 50% 40%;
+}
+.ending-column {
+  position: absolute;
+  right: max(24px, 6vw);
+  top: max(20px, 4vh);
+  width: min(440px, 40vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ending-column .title {
+  white-space: nowrap;
+}
+.screen-ending .menu {
+  margin-top: 4px;
+}
+.screen-ending.no-art .ending-column {
+  right: 0;
+  left: 0;
+  margin: auto;
+}

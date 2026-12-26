@@ -1,0 +1,196 @@
+{
+ "Idle_A": {
+  "duration": 1.067
+ },
+ "Idle_B": {
+  "duration": 2.133
+ },
+ "Death_A": {
+  "duration": 0.8
+ },
+ "Death_B": {
+  "duration": 2.633
+ },
+ "Hit_A": {
+  "duration": 0.667
+ },
+ "Hit_B": {
+  "duration": 0.867
+ },
+ "Interact": {
+  "duration": 1.3
+ },
+ "Use_Item": {
+  "duration": 1.6
+ },
+ "Throw": {
+  "duration": 1.367,
+  "apex": 0.408,
+  "contact": 0.554,
+  "follow": 0.679
+ },
+ "PickUp": {
+  "duration": 1.3
+ },
+ "Melee_1H_Attack_Slice_Diagonal": {
+  "duration": 1,
+  "apex": 0.329,
+  "contact": 0.408,
+  "follow": 0.475
+ },
+ "Melee_1H_Attack_Slice_Horizontal": {
+  "duration": 1.367,
+  "apex": 0.146,
+  "contact": 0.2,
+  "follow": 0.288
+ },
+ "Melee_1H_Attack_Stab": {
+  "duration": 1.6,
+  "apex": 0.204,
+  "contact": 0.3,
+  "follow": 0.3
+ },
+ "Melee_1H_Attack_Chop": {
+  "duration": 1.067,
+  "apex": 0.492,
+  "contact": 0.563,
+  "follow": 0.596
+ },
+ "Melee_1H_Attack_Jump_Chop": {
+  "duration": 1.333,
+  "apex": 0.479,
+  "contact": 0.575,
+  "follow": 0.633
+ },
+ "Melee_2H_Attack_Chop": {
+  "duration": 1.633,
+  "apex": 0.383,
+  "contact": 0.508,
+  "follow": 0.538
+ },
+ "Melee_2H_Attack_Slice": {
+  "duration": 1.1,
+  "apex": 0.3,
+  "contact": 0.388,
+  "follow": 0.513
+ },
+ "Melee_2H_Attack_Spin": {
+  "duration": 2.4,
+  "apex": 0.242,
+  "contact": 0.3,
+  "follow": 0.604
+ },
+ "Melee_2H_Attack_Stab": {
+  "duration": 1.6,
+  "apex": 0.204,
+  "contact": 0.438,
+  "follow": 0.438
+ },
+ "Melee_2H_Idle": {
+  "duration": 1.067,
+  "apex": 0.521,
+  "contact": 0.842,
+  "follow": 0.996
+ },
+ "Melee_Blocking": {
+  "duration": 1.067,
+  "apex": 0.004,
+  "contact": 0.188,
+  "follow": 0.283
+ },
+ "Melee_Block_Hit": {
+  "duration": 1.067,
+  "apex": 0.004,
+  "contact": 0.042,
+  "follow": 0.104
+ },
+ "Ranged_Bow_Draw": {
+  "duration": 1.333
+ },
+ "Ranged_Bow_Aiming_Idle": {
+  "duration": 1.833
+ },
+ "Ranged_Bow_Release": {
+  "duration": 1.333,
+  "apex": 0.004,
+  "contact": 0.033,
+  "follow": 0.133
+ },
+ "Ranged_2H_Aiming": {
+  "duration": 1.6
+ },
+ "Ranged_2H_Shoot": {
+  "duration": 1.067,
+  "apex": 0.004,
+  "contact": 0.204,
+  "follow": 0.313
+ },
+ "Ranged_2H_Reload": {
+  "duration": 1.6
+ },
+ "Ranged_Magic_Raise": {
+  "duration": 2.1
+ },
+ "Ranged_Magic_Shoot": {
+  "duration": 0.933,
+  "apex": 0.004,
+  "contact": 0.083,
+  "follow": 0.958
+ },
+ "Ranged_Magic_Spellcasting": {
+  "duration": 0.667
+ },
+ "Ranged_Magic_Summon": {
+  "duration": 4.3
+ },
+ "Crouching": {
+  "duration": 1.067,
+  "speed": 1.098,
+  "phase": 0.25
+ },
+ "Sneaking": {
+  "duration": 2.133,
+  "speed": 0.504,
+  "phase": 0.188
+ },
+ "Dodge_Forward": {
+  "duration": 0.4
+ },
+ "Dodge_Backward": {
+  "duration": 0.4
+ },
+ "Walking_Backwards": {
+  "duration": 1.067
+ },
+ "Walking_A": {
+  "duration": 1.067,
+  "speed": 0.875,
+  "phase": 0
+ },
+ "Walking_B": {
+  "duration": 1.067,
+  "speed": 1.257,
+  "phase": 0
+ },
+ "Walking_C": {
+  "duration": 1.6,
+  "speed": 0.605,
+  "phase": 0
+ },
+ "Running_A": {
+  "duration": 0.8,
+  "speed": 3.308,
+  "phase": 0
+ },
+ "Running_B": {
+  "duration": 0.8,
+  "speed": 3.599,
+  "phase": 0
+ },
+ "Skeletons_Taunt": {
+  "duration": 1.033
+ },
+ "Holding_A": {
+  "duration": 1
+ }
+}

@@ -1,21 +1,28 @@
-/** Owner: engineer D. Which screen is up, and which transitions are legal. */
+/** Owner: engineer D. Which screen is up, which transitions are legal, and where "back" leads. */
 import type { ScreenName } from '../ui/types';
 
 export type ScreenState = ScreenName;
 
 const TRANSITIONS: Readonly<Record<ScreenState, readonly ScreenState[]>> = {
-  title: ['playing'],
+  title: ['playing', 'settings', 'credits'],
   playing: ['paused', 'upgrade', 'dead', 'ending', 'title'],
-  paused: ['playing', 'title'],
-  upgrade: ['playing', 'title'],
+  paused: ['playing', 'settings', 'title'],
+  upgrade: ['playing', 'ending', 'title'],
   dead: ['playing', 'title'],
-  ending: ['title'],
+  ending: ['title', 'credits'],
+  settings: ['credits'],
+  credits: [],
 };
+
+/** Screens that open on top of another one and return to it. */
+const OVERLAYS: ReadonlySet<ScreenState> = new Set<ScreenState>(['settings', 'credits']);
 
 export interface ScreenMachine {
   readonly current: ScreenState;
   /** Returns false (and changes nothing) for an illegal transition. */
   go(next: ScreenState): boolean;
+  /** Leaves an overlay. Returns false when not on one. */
+  back(): boolean;
 }
 
 export function createScreenMachine(
@@ -23,15 +30,27 @@ export function createScreenMachine(
   initial: ScreenState = 'title',
 ): ScreenMachine {
   let current = initial;
+  const under: ScreenState[] = [];
+  const enter = (next: ScreenState) => {
+    const previous = current;
+    current = next;
+    onEnter(next, previous);
+  };
   return {
     get current() {
       return current;
     },
     go(next) {
       if (!TRANSITIONS[current].includes(next)) return false;
-      const previous = current;
-      current = next;
-      onEnter(next, previous);
+      if (OVERLAYS.has(next)) under.push(current);
+      else under.length = 0;
+      enter(next);
+      return true;
+    },
+    back() {
+      const previous = under.pop();
+      if (previous === undefined) return false;
+      enter(previous);
       return true;
     },
   };

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { content } from '../src/content';
 import { uiStrings } from '../src/content/strings/ui';
 import { crackPaths, formatDuration, threatSummary, wickFills } from '../src/ui/hudModel';
 import { deathCause } from '../src/ui/screens/death';
@@ -40,6 +41,16 @@ describe('texts', () => {
     );
     expect(deathCause({ attackId: 'new-attack', killerDefId: 'bekci' })).toBe(uiStrings.deathByKiller['bekci']);
     expect(deathCause({ attackId: null, killerDefId: null })).toBe(uiStrings.death.unknown);
+  });
+
+  it('has a death line for every enemy attack', () => {
+    const attacks = [...content.enemies.all(), ...content.bosses.all()].flatMap((def) => def.attacks);
+    expect(attacks.filter((id) => !uiStrings.deathByAttack[id])).toEqual([]);
+  });
+
+  it('has words for every level hint', () => {
+    const hints = content.levels.all().flatMap((level) => level.hints ?? []);
+    expect(hints.filter((h) => !h.text && !uiStrings.hud.hintByKey[h.key])).toEqual([]);
   });
 
   it('uses no exclamation marks', () => {

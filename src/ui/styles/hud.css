@@ -1,0 +1,311 @@
+/* In-game readouts. Nothing here takes the pointer. */
+.lantern,
+.lantern-back,
+.hud-status,
+.hud-vitals,
+.hud-top,
+.hud-alarm,
+.hud-hint,
+.hud-notes {
+  position: fixed;
+  pointer-events: none;
+  text-shadow: var(--keyline);
+  transition: opacity 160ms;
+}
+.lantern.off,
+.lantern-back.off,
+.hud-status.off,
+.hud-vitals.off,
+.hud-top.off,
+.hud-alarm.off,
+.hud-hint.off,
+.hud-notes.off {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Lantern: the painting is on pure black, so screen blending drops the black. */
+.lantern,
+.lantern-back {
+  left: 20px;
+  bottom: 40px;
+  width: 132px;
+  height: 200px;
+}
+.lantern-back {
+  background: rgb(14 20 22 / 90%);
+  text-shadow: none;
+}
+.lantern {
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+.lantern-art {
+  position: absolute;
+}
+.lantern-pane {
+  position: absolute;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 180ms;
+}
+.lantern-glass {
+  position: absolute;
+  max-width: none;
+  /* The same painted glass, lit from inside. */
+  filter: brightness(2.1) sepia(1) saturate(3) hue-rotate(-10deg);
+}
+.lantern[data-band='1'] .lantern-pane {
+  opacity: 0.5;
+}
+.lantern[data-band='2'] .lantern-pane {
+  opacity: 1;
+}
+.ember {
+  position: absolute;
+  width: 11.5%;
+  aspect-ratio: 1.15;
+  translate: -50% -50%;
+  /* A lump of coal, not a dot, with an ink rim so it reads on lit glass too. */
+  clip-path: polygon(18% 12%, 68% 0, 100% 42%, 80% 96%, 26% 100%, 0 55%);
+  background: var(--ink);
+}
+.ember::after {
+  content: '';
+  position: absolute;
+  inset: 17%;
+  clip-path: inherit;
+  /* Empty sockets are faint ash. */
+  background: rgb(217 205 180 / 30%);
+}
+/* Live coal is whiter than the glass around it. */
+.ember.full {
+  background: #3a1a08;
+}
+.ember.full::after {
+  background: #ffecc0;
+}
+.lantern.exposed .ember.full::after {
+  animation: flicker 900ms steps(3, end) infinite;
+}
+:root[data-reduce-flashes='true'] .lantern.exposed .ember.full::after {
+  animation: none;
+}
+@keyframes flicker {
+  50% {
+    background: var(--saffron);
+  }
+}
+
+.hud-status {
+  left: 162px;
+  bottom: 52px;
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hud-band,
+.hud-embers {
+  font-size: 18px;
+}
+.hud-exposed {
+  color: var(--saffron);
+}
+.hud-sneak {
+  color: var(--bone-dim);
+}
+.hud-mend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tally {
+  display: inline-flex;
+  gap: 4px;
+}
+.tally i {
+  width: 2px;
+  height: 13px;
+  background: var(--bone);
+  box-shadow: 0 0 0 1px var(--ink);
+  rotate: 8deg;
+}
+.tally i.used {
+  height: 2px;
+  margin-top: 6px;
+  width: 6px;
+  background: var(--bone-dim);
+  rotate: -14deg;
+}
+
+.hud-vitals {
+  left: 24px;
+  bottom: 12px;
+}
+.health-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.health {
+  width: 220px;
+  height: 14px;
+  overflow: visible;
+  fill: none;
+  /* Engraved keyline under the strokes. */
+  filter: drop-shadow(0 1px 0 var(--ink));
+}
+.health-whole {
+  stroke: var(--bone);
+  stroke-width: 3.5;
+}
+.health-broken {
+  stroke: var(--copper);
+  stroke-width: 1.5;
+}
+.hp-value {
+  font-size: 15px;
+  min-width: 3ch;
+}
+.stamina {
+  width: 160px;
+  height: 2px;
+  margin-top: 4px;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+.stamina.used {
+  opacity: 1;
+}
+.stamina i {
+  display: block;
+  height: 100%;
+  background: var(--bone-dim);
+  transform-origin: left;
+}
+
+.hud-top {
+  top: 14px;
+  left: 50%;
+  translate: -50%;
+  text-align: center;
+  white-space: nowrap;
+}
+.boss-name {
+  font-family: var(--title-face);
+  font-size: 26px;
+}
+.wicks {
+  display: flex;
+  /* The first phase burns first, from the right end. */
+  flex-direction: row-reverse;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+.wick {
+  position: relative;
+  width: clamp(90px, 11vw, 190px);
+  height: 4px;
+  background: #3a3128;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.wick i {
+  position: absolute;
+  inset: 0;
+  background: var(--saffron);
+  transform: scaleX(var(--fill));
+  transform-origin: left;
+  transition: transform 140ms;
+}
+.wick.burning::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--fill) * 100% - 2px);
+  top: -5px;
+  width: 4px;
+  height: 10px;
+  background: #f6cd7c;
+  clip-path: polygon(50% 0, 100% 60%, 70% 100%, 20% 100%, 0 55%);
+}
+.hud-room {
+  margin-top: 8px;
+  font-family: var(--title-face);
+  font-size: 26px;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.hud-room.shown {
+  opacity: 1;
+}
+
+.hud-alarm {
+  top: 16px;
+  right: 20px;
+  text-align: right;
+}
+.hud-threat {
+  font-size: 18px;
+  min-height: 1.35em;
+}
+.hud-threat[data-level='alerted'] {
+  color: var(--saffron);
+  font-size: 26px;
+}
+.hud-threat[data-level='suspicious'] {
+  color: var(--bone-dim);
+}
+.ladder-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 15px;
+  min-width: 120px;
+}
+.ladder-line {
+  width: 120px;
+  height: 2px;
+  margin-top: 4px;
+  background: var(--copper);
+  transform-origin: right;
+}
+
+.hud-hint {
+  left: 50%;
+  bottom: 14%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.hud-hint .key {
+  margin: 0;
+  padding: 2px 12px;
+  font-size: 18px;
+  background: var(--ink);
+}
+.hint-text:empty {
+  display: none;
+}
+
+.hud-notes {
+  right: 20px;
+  bottom: 16px;
+  max-width: 24em;
+  text-align: right;
+  font-size: 15px;
+}
+.note {
+  animation: veil-in 160ms ease-out;
+}
+.note-secret {
+  font-size: 18px;
+}
+
+@media (max-width: 900px) {
+  .hud-top {
+    top: 56px;
+  }
+}

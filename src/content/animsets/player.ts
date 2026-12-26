@@ -1,23 +1,33 @@
-/** Owner: engineer C. Clip names are placeholders until they are checked against the real GLB. */
-import type { AnimSetDef } from '../../sim/contracts/content';
-import { balance } from '../balance';
+/** Owner: engineer C. The hero: dagger right, lantern left, ember bow drawn from the back. */
+import { gait, loop, once, swing, type CharacterAnimSet } from './data/define';
+import { HERO_MODEL } from './data/models';
 
-const { blendMs, attackBlendMs } = balance.presentation;
-const loop = { contact: 0, fadeMs: blendMs, layer: 'full', loop: true } as const;
-const strike = { contact: 0.4, fadeMs: attackBlendMs, layer: 'full', loop: false } as const;
+const s = HERO_MODEL.scale;
 
-const player: AnimSetDef = {
+const player: CharacterAnimSet = {
   id: 'player',
   actions: {
-    idle: { ...loop, clip: 'Idle' },
-    sneak: { ...loop, clip: 'Sneak', strideSpeed: balance.player.sneakSpeed },
-    walk: { ...loop, clip: 'Walk', strideSpeed: 1.6 },
-    run: { ...loop, clip: 'Run', strideSpeed: balance.player.runSpeed },
-    'dagger-1': { ...strike, clip: 'Attack1' },
-    'dagger-2': { ...strike, clip: 'Attack2' },
-    'dagger-3': { ...strike, clip: 'Attack3' },
-    takedown: { ...strike, clip: 'Takedown' },
-    death: { clip: 'Death', contact: 0, fadeMs: blendMs, layer: 'full', loop: false },
+    idle: loop('Idle_A', { rate: 0.8 }),
+    /** No crouch-idle clip exists: one frame of the crouch walk is held and breathed procedurally. */
+    crouchIdle: once('Crouching', { start: 0.02, fadeMs: 180 }),
+    sneak: gait('Crouching', s),
+    walk: gait('Walking_A', s),
+    run: gait('Running_B', s),
+    'dagger-1': swing('Melee_1H_Attack_Slice_Diagonal', { start: 0.2, end: 0.95 }),
+    'dagger-2': swing('Melee_1H_Attack_Slice_Horizontal', { start: 0.05, end: 0.72, hold: 0.55 }),
+    'dagger-3': swing('Melee_1H_Attack_Jump_Chop', { start: 0.08, end: 0.95, lift: 0.45, fadeMs: 70 }),
+    takedown: swing('Melee_1H_Attack_Stab', { start: 0.05, end: 0.7, hold: 0.5 }),
+    draw: once('Ranged_Bow_Draw', { layer: 'upper', fadeMs: 110 }),
+    aim: loop('Ranged_Bow_Aiming_Idle', { layer: 'upper', fadeMs: 90 }),
+    release: once('Ranged_Bow_Release', { layer: 'upper', fadeMs: 40, rate: 2.2, end: 0.6 }),
+    /** The lantern arm is raised procedurally; this only squares the shoulders. */
+    absorb: once('Holding_A', { layer: 'upper', fadeMs: 160 }),
+    mend: loop('Use_Item', { layer: 'upper', fadeMs: 140 }),
+    /** Sim action `dash`; also used backwards. */
+    dash: once('Dodge_Forward', { fadeMs: 45, end: 0.9 }),
+    dashBack: once('Dodge_Backward', { fadeMs: 45, end: 0.9 }),
+    hurt: once('Hit_A', { layer: 'upper', fadeMs: 50, rate: 1.6 }),
+    death: once('Death_A', { fadeMs: 90 }),
   },
 };
 

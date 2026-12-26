@@ -19,13 +19,20 @@ export class InputState {
   private readonly down = new Set<string>();
   private readonly pressed = new Set<string>();
   private sneakToggle = false;
+  private shiftToggles = false;
   private pauseRequested = false;
+
+  /** Setting "toggle sneak": Shift then behaves like C instead of being held. */
+  setShiftToggles(toggles: boolean): void {
+    this.shiftToggles = toggles;
+    if (!toggles) this.sneakToggle = false;
+  }
 
   press(code: string): void {
     if (!BOUND_CODES.has(code) || this.down.has(code)) return;
     this.down.add(code);
     this.pressed.add(code);
-    if (code === 'KeyC') this.sneakToggle = !this.sneakToggle;
+    if (code === 'KeyC' || (this.shiftToggles && code.startsWith('Shift'))) this.sneakToggle = !this.sneakToggle;
     if (code === 'Escape') this.pauseRequested = true;
   }
 
@@ -59,7 +66,7 @@ export class InputState {
     const cmd: PlayerCommand = {
       move: screenToWorldMove(axis('KeyD', 'KeyA'), axis('KeyW', 'KeyS'), cameraYawDeg),
       aim: { x: aim.x, z: aim.z },
-      sneak: this.sneakToggle || held('ShiftLeft') || held('ShiftRight'),
+      sneak: this.sneakToggle || (!this.shiftToggles && (held('ShiftLeft') || held('ShiftRight'))),
       attack: edge(MOUSE_LEFT),
       shoot: held(MOUSE_RIGHT),
       absorb: held('KeyQ'),

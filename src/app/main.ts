@@ -5,6 +5,7 @@ import { createInput } from '../input';
 import { createRenderer } from '../render';
 import { createUi } from '../ui';
 import { Game } from './Game';
+import { defaultSettings } from './save';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
 const uiRoot = document.querySelector<HTMLElement>('#ui');
@@ -12,24 +13,40 @@ if (!canvas || !uiRoot) throw new Error('index.html is missing #game or #ui');
 
 // Development aids: ?level=<id>&seed=<n>
 const query = new URLSearchParams(window.location.search);
-const requested = query.get('level');
-const startLevelId = requested && content.levels.has(requested) ? requested : content.startLevelId;
+const asked = query.get('level');
+const startLevelId = asked && content.levels.has(asked) ? asked : content.startLevelId;
 const seed = Number(query.get('seed') ?? 1) || 1;
 
 const renderer = createRenderer(canvas, content);
-const audio = createAudio();
-const ui = createUi(uiRoot, {
-  onStart: () => game.start(),
-  onResume: () => game.resume(),
-  onRestart: () => game.restart(),
-  onTitle: () => game.toTitle(),
-  onPickUpgrade: (id) => game.pickUpgrade(id),
+const audio = createAudio({
+  cameraYawDeg: content.balance.presentation.cameraYawDeg,
+  volumes: defaultSettings(),
 });
+// The UI only calls back after the game exists.
+const ui = createUi(
+  uiRoot,
+  {
+    onContinue: () => game.onContinue(),
+    onNewGame: () => game.onNewGame(),
+    onResume: () => game.onResume(),
+    onRestartRoom: () => game.onRestartRoom(),
+    onQuit: () => game.onQuit(),
+    onPickUpgrade: (id) => game.onPickUpgrade(id),
+    onSkipDeath: () => game.onSkipDeath(),
+    onOpenSettings: () => game.onOpenSettings(),
+    onOpenCredits: () => game.onOpenCredits(),
+    onBack: () => game.onBack(),
+    onSettings: (patch) => game.onSettings(patch),
+    onExportTelemetry: () => game.onExportTelemetry(),
+    onSound: (id) => game.onSound(id),
+  },
+  content,
+);
 const input = createInput({
   surface: canvas,
   screenToGround: (x, y) => renderer.screenToGround(x, y),
   cameraYawDeg: content.balance.presentation.cameraYawDeg,
-  onPause: () => game.togglePause(),
+  onPause: () => game.onEscape(),
   onBlur: () => game.pause(),
 });
 const game: Game = new Game({
@@ -41,7 +58,30 @@ const game: Game = new Game({
   storage: () => window.localStorage,
   seed,
   startLevelId,
+  preferCalm: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  applyDocument(settings) {
+    document.documentElement.dataset['reduceFlashes'] = String(settings.reduceFlashes);
+    document.documentElement.dataset['screenShake'] = String(settings.screenShake);
+  },
+  download(fileName, text) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    link.download = fileName;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  },
 });
+
+// Browsers only start audio from a gesture.
+for (const type of ['pointerdown', 'keydown'] as const) {
+  window.addEventListener(type, () => audio.unlock(), { capture: true });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return;
+  game.suspend();
+  audio.suspend();
+});
+window.addEventListener('pagehide', () => game.suspend());
 
 const resize = () => renderer.resize(window.innerWidth, window.innerHeight);
 window.addEventListener('resize', resize);

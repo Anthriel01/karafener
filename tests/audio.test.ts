@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { resolveCues, surfaceAt } from '../src/audio/mapping';
+import { attackSound, resolveCues, surfaceAt } from '../src/audio/mapping';
 import { createMusicDirector, HOLD_MS, musicTarget } from '../src/audio/music';
 import { LOOPS, SOUNDS } from '../src/audio/sounds';
 import { spatialise } from '../src/audio/spatial';
+import { content } from '../src/content';
 import type { SimEvent } from '../src/sim/contracts/events';
 import type { WorldView } from '../src/sim/contracts/view';
 
@@ -74,6 +75,27 @@ describe('sound mapping', () => {
     expect(cues({ type: 'awareness:changed', actorId: 2, from: 'searching', to: 'startled' })).toEqual(['alert']);
     expect(cues({ type: 'attack:started', actorId: 2, attackId: 'dagger-2' })).toEqual(['swing']);
     expect(cues({ type: 'attack:started', actorId: 2, attackId: 'takedown' })).toEqual([]);
+  });
+
+  it('covers every attack with a sound of its own or of its projectile', () => {
+    const silent = content.attacks
+      .all()
+      .map((a) => a.id)
+      .filter((id) => !attackSound(id));
+    expect(silent.sort()).toEqual(['kandilci-lantern', 'takedown']);
+  });
+
+  it('never sounds one deed twice', () => {
+    const pos = { x: 1, z: 1 };
+    expect(cues({ type: 'echo:claimed', pos }, { type: 'ability:absorbed', kind: 'echo', pos })).toEqual(['echo']);
+    expect(
+      cues({ type: 'actor:extinguished', actorId: 2, pos }, { type: 'ability:absorbed', kind: 'actor', pos }),
+    ).toEqual(['extinguish']);
+    expect(cues({ type: 'arrow:fired', defId: 'kandilci-lantern', ownerId: 2, pos })).toEqual(['boss-throw']);
+    expect(cues({ type: 'arrow:landed', defId: 'kandilci-lantern', pos })).toEqual(['boss-fire']);
+    expect(cues({ type: 'boss:mechanic', actorId: 2, mechanicId: 'lose-sight-flail', stage: 'end' })).toEqual([]);
+    expect(cues({ type: 'hit', targetId: 1, sourceId: 2, pos, heavy: true })).toEqual(['player-hurt', 'hit-heavy']);
+    expect(cues({ type: 'noise', pos }, { type: 'xp:gained', amount: 1 })).toEqual([]);
   });
 
   it('places a sound relative to the listener', () => {

@@ -1,0 +1,69 @@
+/** All positions are the centre of the footprint. The kit is packed in metres. */
+export const kitUrl = 'models/environment/kandiye.glb';
+export const quayTexture = 'textures/quay.webp';
+
+function part(mesh: string, scale = 1, surface: 'floor' | 'wall' | 'prop' = 'prop', instancing = true) {
+  return { mesh, url: kitUrl, scale, origin: 'bottom-centre', instancing, surface } as const;
+}
+
+export const manifest = {
+  'floor/stone': part('paving', 1, 'floor'),
+  'floor/chipped': part('chipped', 1, 'floor'),
+  'floor/drain': part('drain', 1, 'floor'),
+  'floor/wood': part('boards', 1, 'floor'),
+  quay: part('dockwall', 1, 'wall'),
+  ledge: part('cornice', 1, 'wall'),
+  stone: part('masonry', 1, 'wall'),
+  arch: part('arch', 1, 'wall'),
+  lattice: part('lattice', 1, 'wall'),
+  door: part('door', 1, 'wall'),
+  stairs: part('stairs', 1, 'wall'),
+  pier: part('pier', 1, 'wall'),
+  column: part('column', 1, 'wall'),
+  shutters: part('shutters', 3, 'wall'),
+  awning: part('awning', 3, 'wall'),
+  tiles: part('tiles', 1, 'wall'),
+  vine: part('vine', 1, 'wall'),
+  plaster: part('plaster', 1, 'wall'),
+  stoneTrim: part('stoneTrim', 1, 'wall'),
+  hip: part('hip', 4, 'wall'),
+  turret: part('turret', 4, 'wall'),
+  tower: part('tower', 4, 'wall'),
+  chimney: part('chimney', 2.4, 'wall'),
+  runner: part('runner'),
+  scroll: part('scroll'),
+  banner: part('banner', 0.8),
+  cypress: part('cypress', 1.7),
+  pipe: part('pipe'),
+  lamp: part('lamp'),
+  lantern: part('lantern'),
+  lampGlass: part('lampGlass', 1, 'prop', false),
+  lanternGlass: part('lanternGlass', 1, 'prop', false),
+  basket: part('basket', 2.3),
+  bale: part('bale', 2),
+  box: part('box', 0.67),
+  stack: part('stack', 0.82),
+  cask: part('cask', 0.56),
+  tun: part('tun', 0.85),
+  weighing: part('weighing', 0.8),
+  cart: part('cart', 2.3),
+  cauldron: part('cauldron', 2),
+  sack: part('sack'),
+  rope: part('rope'),
+  jar: part('jar'),
+  debris: part('debris', 0.5),
+  jetty: part('jetty'),
+  skiff: part('skiff'),
+  ship: part('ship'),
+  window: part('plane', 1, 'wall'),
+  sea: part('plane', 1, 'floor', false),
+} as const;
+
+export type AssetKey = keyof typeof manifest;
+export const isAsset = (key: string): key is AssetKey => Object.hasOwn(manifest, key);
+
+export const fixtures = {
+  'street-lamp': { type: 'post', height: 2.03 },
+  'wall-lamp': { type: 'sconce', height: 1.77 },
+  brazier: { type: 'bowl', height: 1.18 },
+} as const;

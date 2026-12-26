@@ -19,7 +19,7 @@ const bosses = registryFromModules<BossDef>('boss', import.meta.glob('./bosses/*
 
 export const content: ContentIndex = {
   balance,
-  startLevelId: 'test-yard',
+  startLevelId: 'gumruk-sokak',
   enemies,
   bosses,
   attacks: registryFromModules<AttackDef>('attack', import.meta.glob('./attacks/*.ts', { eager: true })),

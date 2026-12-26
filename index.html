@@ -3,13 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0E1416" />
+    <meta name="description" content="Şehir geceyi yasakladı. Sen geceyi geri çalıyorsun." />
     <!-- Empty icon: avoids a /favicon.ico 404 in the console until a real one exists. -->
     <link rel="icon" href="data:," />
+    <link rel="preload" href="/fonts/grenze-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/grenze-gotisch-latin.woff2" as="font" type="font/woff2" crossorigin />
     <title>Karafener</title>
+    <style>
+      /* Ink before the bundle arrives. */
+      html { background: #0e1416; }
+    </style>
   </head>
   <body>
     <canvas id="game"></canvas>
     <div id="ui"></div>
+    <noscript>Karafener için JavaScript açık olmalı.</noscript>
     <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>

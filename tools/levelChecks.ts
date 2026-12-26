@@ -4,6 +4,11 @@ import type { Vec2 } from '../src/core/math';
 import type { ContentIndex } from '../src/sim/contracts/content';
 import type { LevelDef } from '../src/sim/contracts/level';
 
+import { isAsset } from '../src/content/environment/manifest';
+import { skins } from '../src/content/environment/skins';
+import { computeLayer } from '../src/sim/light/lamps';
+import { LightField } from '../src/sim/light/LightField';
+
 const GRID_M = 0.25;
 
 /** Returns human-readable problems; an empty list means the level is valid. */
@@ -37,10 +42,39 @@ export function checkLevel(level: LevelDef, content: ContentIndex): string[] {
       if (blocked(point.pos, r)) fail(`patrol point of "${spawn.id}" at ${point.pos.x},${point.pos.z} is blocked`);
     }
   }
+  for (const { asset } of [...level.floors, ...level.props]) {
+    if (!isAsset(asset)) fail(`unknown asset "${asset}"`);
+  }
+  for (const { skin } of level.blockers) {
+    if (skin !== undefined && !Object.hasOwn(skins, skin)) fail(`unknown skin "${skin}"`);
+  }
+  const grid = new LightField(level.size, content.balance.light);
   for (const lamp of level.lamps) {
+    if (content.lamps.has(lamp.type)) {
+      const def = content.lamps.get(lamp.type);
+      const layer = computeLayer(level, grid, lamp.pos, def.radius, def.intensity, content.balance.light.falloffCore);
+      for (const [i, cell] of layer.cells.entries()) {
+        grid.intensity[cell] = grid.intensity[cell]! + layer.values[i]!;
+      }
+    }
+    const keeper = level.spawns.find(s => s.id === lamp.keeper);
+    if (keeper && (content.enemies.has(keeper.def) || content.bosses.has(keeper.def))) {
+      const r = content.actorDef(keeper.def).radius;
+      const near = (p: Vec2) => Math.hypot(p.x - lamp.pos.x, p.z - lamp.pos.z) <= GRID_M;
+      if (!reachable(level, keeper.pos, near, p => blocked(p, r))) {
+        fail(`lamp "${lamp.id}" is unreachable by keeper "${keeper.id}"`);
+      }
+    }
     if (!content.lamps.has(lamp.type)) fail(`lamp "${lamp.id}" uses unknown type "${lamp.type}"`);
     if (lamp.keeper && !level.spawns.some((s) => s.id === lamp.keeper)) {
       fail(`lamp "${lamp.id}" has unknown keeper "${lamp.keeper}"`);
+    }
+  }
+  if (grid.bandAt(level.playerStart.pos) !== 0) fail('playerStart is in light');
+  for (const secret of level.secrets ?? []) {
+    if (blocked(secret.pos, radius) || !reachable(level, level.playerStart.pos,
+      p => Math.hypot(p.x - secret.pos.x, p.z - secret.pos.z) <= GRID_M, p => blocked(p, radius))) {
+      fail(`secret "${secret.id}" is unreachable`);
     }
   }
   for (const exit of level.exits) {

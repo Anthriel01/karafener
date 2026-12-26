@@ -18,6 +18,8 @@ export interface InputSource {
   sample(): PlayerCommand;
   /** Off in menus: keys keep their browser behaviour and nothing is recorded (Esc still works). */
   setEnabled(enabled: boolean): void;
+  /** Shift toggles sneaking instead of being held (C always toggles). */
+  setSneakToggle(toggle: boolean): void;
   /** Forget everything, including the sneak toggle (new run). */
   reset(): void;
   dispose(): void;
@@ -80,6 +82,7 @@ export function createInput(options: InputOptions): InputSource {
       enabled = value;
       state.clear();
     },
+    setSneakToggle: (toggle) => state.setShiftToggles(toggle),
     reset: () => state.reset(),
     dispose: () => abort.abort(),
   };
