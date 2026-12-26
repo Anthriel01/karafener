@@ -1,0 +1,63 @@
+/**
+ * Composition root of the sim: the one place that knows the system order and wires the services.
+ * Order matters: abilities/ai/bosses/combat set intents and motion, then movement, then the world
+ * reacts (projectiles, light), then perception judges the result, then progression books it.
+ */
+import { createAbilitySystem } from './abilities';
+import { createAiSystem, createAlertService } from './ai';
+import { createBossSystem } from './bosses';
+import { createCombatSystem } from './combat';
+import type { SimServices } from './contracts/services';
+import type { Simulation, SimulationOptions } from './contracts/simulation';
+import type { System } from './contracts/system';
+import { TICK_MS } from './contracts/types';
+import { createFrameSystem } from './frame';
+import { createLightService, createLightSystem } from './light';
+import { createMovementSystem } from './movement';
+import { createNavService } from './nav';
+import { createPerceptionSystem } from './perception';
+import { createProgressionService, createProgressionSystem } from './progression';
+import { createProjectileSystem } from './projectiles';
+import { hashWorld } from './world/hash';
+import { World } from './world/World';
+
+export function createSystems(): System[] {
+  return [
+    createFrameSystem(),
+    createAbilitySystem(),
+    createAiSystem(),
+    createBossSystem(),
+    createCombatSystem(),
+    createMovementSystem(),
+    createProjectileSystem(),
+    createLightSystem(),
+    createPerceptionSystem(),
+    createProgressionSystem(),
+  ];
+}
+
+export function createSimulation(options: SimulationOptions): Simulation {
+  const { level, content } = options;
+  const services: SimServices = {
+    light: createLightService(level, content.balance),
+    nav: createNavService(level),
+    alert: createAlertService(),
+    progression: createProgressionService(),
+  };
+  const world = new World(options, services);
+  const systems = createSystems();
+  for (const system of systems) system.init?.(world);
+  services.light.refresh(world);
+
+  return {
+    view: world,
+    step(cmd) {
+      for (const system of systems) system.update(world, cmd, TICK_MS);
+      world.tick++;
+    },
+    drainEvents: () => world.events.drain(),
+    applyUpgrade: (id) => services.progression.applyUpgrade(world, id),
+    snapshotProfile: () => services.progression.snapshotProfile(world),
+    stateHash: () => hashWorld(world),
+  };
+}
