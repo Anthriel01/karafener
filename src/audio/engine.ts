@@ -7,12 +7,12 @@
  *
  * Cues stay clear while the world is muffled; `hush` is the silence right before a peak.
  */
-import { LOOPS, SOUNDS, type LoopId, type SoundDef, type SoundId } from './sounds';
+import { buildGraph, OPEN_HZ, signalBounds, type Graph } from './graph';
+import { IN_STEP, LOOPS, SOUNDS, type LoopId, type SoundDef, type SoundId } from './sounds';
 
+const FIRST_LOOPS: readonly LoopId[] = ['music-calm', 'amb-harbour'];
 const MAX_VOICES = 24;
 const FADE_S = 1.4;
-/** A filter at this frequency is not heard. */
-const OPEN_HZ = 20000;
 const UNDERWATER_HZ = 320;
 
 export interface Volumes {
@@ -39,60 +39,6 @@ export interface PlayOptions {
   delay?: number;
   /** Bypasses the muffles. */
   cue?: boolean;
-}
-
-/** AAC pads both ends with silence; loop only what carries signal. */
-function signalBounds(buffer: AudioBuffer): { start: number; end: number } {
-  const data = buffer.getChannelData(0);
-  let first = 0;
-  let last = data.length - 1;
-  while (first < last && Math.abs(data[first] as number) < 1e-4) first++;
-  while (last > first && Math.abs(data[last] as number) < 1e-4) last--;
-  return { start: first / buffer.sampleRate, end: (last + 1) / buffer.sampleRate };
-}
-
-interface Graph {
-  context: AudioContext;
-  master: GainNode;
-  hush: GainNode;
-  music: GainNode;
-  duck: GainNode;
-  gate: GainNode;
-  thin: BiquadFilterNode;
-  sfx: GainNode;
-  cue: GainNode;
-  moment: BiquadFilterNode;
-  held: BiquadFilterNode;
-}
-
-function buildGraph(context: AudioContext): Graph {
-  const gain = () => context.createGain();
-  const filter = (type: BiquadFilterType, hz: number) => {
-    const node = context.createBiquadFilter();
-    node.type = type;
-    node.frequency.value = hz;
-    node.Q.value = 0.5;
-    return node;
-  };
-  const graph: Graph = {
-    context,
-    master: gain(),
-    hush: gain(),
-    music: gain(),
-    duck: gain(),
-    gate: gain(),
-    thin: filter('highpass', 10),
-    sfx: gain(),
-    cue: gain(),
-    moment: filter('lowpass', OPEN_HZ),
-    held: filter('lowpass', OPEN_HZ),
-  };
-  graph.duck.connect(graph.music).connect(graph.gate).connect(graph.thin).connect(graph.moment);
-  graph.sfx.connect(graph.moment);
-  graph.moment.connect(graph.held).connect(graph.master);
-  graph.cue.connect(graph.master);
-  graph.master.connect(graph.hush).connect(context.destination);
-  return graph;
 }
 
 export function createEngine(volumes: Volumes) {
@@ -164,11 +110,19 @@ export function createEngine(volumes: Volumes) {
         graph = buildGraph(new AudioContext());
         ext = new Audio().canPlayType('audio/ogg; codecs=vorbis') ? 'ogg' : 'm4a';
         applyVolumes();
-        for (const def of Object.values(SOUNDS)) for (const file of def.files) void load(file);
-        // An alarm must hit at once, so no music layer may wait for its download.
-        for (const id of Object.keys(LOOPS)) void load(id);
+        for (const def of Object.values<SoundDef>(SOUNDS)) if (!def.late) for (const file of def.files) void load(file);
+        // Only what the title and a quiet first room need; the other layers follow (`preload`).
+        for (const id of FIRST_LOOPS) void load(id);
       }
       if (graph.context.state === 'suspended') void graph.context.resume();
+    },
+    /** Fetches loops before they are needed: an alarm must not wait for its download. */
+    preload(ids: readonly LoopId[]) {
+      for (const id of ids) void load(id);
+    },
+    /** The effects the title and the first steps do not need. */
+    preloadLate() {
+      for (const def of Object.values<SoundDef>(SOUNDS)) if (def.late) for (const file of def.files) void load(file);
     },
     setVolumes(next: Volumes) {
       volumes = { ...next };
@@ -290,11 +244,20 @@ export function createEngine(volumes: Volumes) {
           const source = ctx.createBufferSource();
           source.buffer = buffer;
           source.loop = true;
-          const bounds = signalBounds(buffer);
-          source.loopStart = bounds.start;
-          source.loopEnd = bounds.end;
           source.connect(current.gain);
-          source.start(0, bounds.start);
+          const length = IN_STEP[id];
+          if (length === undefined) {
+            const bounds = signalBounds(buffer);
+            source.loopStart = bounds.start;
+            source.loopEnd = bounds.end;
+            source.start(0, bounds.start);
+          } else {
+            // Trimming each layer to its own signal would let them drift apart.
+            source.loopStart = 0;
+            source.loopEnd = length;
+            const when = ctx.currentTime + 0.02;
+            source.start(when, when % length);
+          }
           current.source = source;
         });
       }

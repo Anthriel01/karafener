@@ -6,11 +6,19 @@ import type { SimEvent, SimEventOf } from '../sim/contracts/events';
 import { PLAYER_ID, type EntityId, type Vec2 } from '../sim/contracts/types';
 import type { Awareness, WorldView } from '../sim/contracts/view';
 import type { SoundId } from './sounds';
+import type { Reach } from './spatial';
 
 export interface Cue {
   sound: SoundId;
   at: Readonly<Vec2> | null;
+  reach?: Readonly<Reach>;
 }
+
+/** The staff is heard through walls as far as a guard hears a step (14 m) and a little beyond. */
+const STAFF_REACH: Reach = { farM: 22, fall: 1 };
+/** Hammer and bells carry across a room. */
+const ROOM_REACH: Reach = { farM: 40, fall: 1 };
+const BELLS = ['bell-low', 'bell-mid', 'bell-high'] as const;
 
 type Kind = SimEvent['type'];
 type Rule<K extends Kind> = (event: SimEventOf<K>, view: WorldView) => Cue | Cue[] | null;
@@ -20,6 +28,11 @@ const there = (sound: SoundId, at: Readonly<Vec2> | null | undefined): Cue => ({
 const posOf = (view: WorldView, id: EntityId): Readonly<Vec2> | null =>
   id === PLAYER_ID ? view.player.pos : (view.actors.find((a) => a.id === id)?.pos ?? null);
 const isBoss = (view: WorldView, id: EntityId) => view.actors.some((a) => a.id === id && a.isBoss);
+const defOf = (view: WorldView, id: EntityId) => view.actors.find((a) => a.id === id)?.defId;
+const wide = (sound: SoundId, at: Readonly<Vec2>): Cue => ({ sound, at, reach: ROOM_REACH });
+/** Each hanging bell of a room keeps its own pitch. */
+const bellSound = (view: WorldView, bellId: string): SoundId =>
+  BELLS[Math.max(0, (view.level.bells ?? []).findIndex((b) => b.id === bellId)) % BELLS.length]!;
 
 /** By attack id; boss ids are matched by the words in them. Projectiles sound on `arrow:fired`. */
 export function attackSound(attackId: string): SoundId | null {
@@ -28,8 +41,12 @@ export function attackSound(attackId: string): SoundId | null {
   if (/sweep|whip|blind/.test(attackId)) return 'boss-sweep';
   if (/slam|thrust/.test(attackId)) return 'boss-slam';
   if (/oil|ember|scan|fire/.test(attackId)) return 'boss-fire';
-  if (/strike/.test(attackId)) return 'swing-heavy';
-  return null; // takedown and thrown lantern: their own events carry the sound
+  if (/strike|chop/.test(attackId)) return 'swing-heavy';
+  if (/swallow/.test(attackId)) return 'boss-sweep'; // the cloth coming across
+  if (/puppets/.test(attackId)) return 'puppet';
+  // Takedown, thrown lantern, charge, wave, toll and swap: their own events carry the sound.
+  // Listening makes none: the hush is the warning.
+  return null;
 }
 
 /** Floor under a point, from the level's floor asset names. */
@@ -48,8 +65,13 @@ export function surfaceAt(view: WorldView, p: Readonly<Vec2>): 'stone' | 'wood' 
 const ALERT: ReadonlySet<Awareness> = new Set<Awareness>(['startled', 'alerted']);
 
 export const RULES: { [K in Kind]?: Rule<K> } = {
+  'staff:strike': (e) => ({ sound: 'staff', at: e.pos, reach: STAFF_REACH }),
   footstep: (e, view) => {
-    if (e.actorId !== PLAYER_ID) return there('guard-step', e.pos);
+    if (e.actorId !== PLAYER_ID) {
+      const def = defOf(view, e.actorId);
+      if (def === 'zirhli') return there('armour-step', e.pos);
+      return def === 'cirak' ? [there('guard-step', e.pos), there('handbell-step', e.pos)] : there('guard-step', e.pos);
+    }
     if (e.sneaking) return here('step-soft');
     return here(surfaceAt(view, e.pos) === 'wood' ? 'step-wood' : 'step-stone');
   },
@@ -78,7 +100,9 @@ export const RULES: { [K in Kind]?: Rule<K> } = {
     // Every other change of mind is voiced by the bark director.
     return ALERT.has(e.to) && !ALERT.has(e.from) ? there('alert', posOf(view, e.actorId)) : null;
   },
-  'alarm:shout': (e) => there('shout', e.pos),
+  // The apprentice does not shout: his bell is the alarm.
+  'alarm:shout': (e, view) => (defOf(view, e.actorId) === 'cirak' ? null : there('shout', e.pos)),
+  'handbell:rung': (e) => ({ sound: 'handbell', at: e.pos, reach: STAFF_REACH }),
   'lamp:absorbed': (e) => there(e.byId === PLAYER_ID ? 'absorb' : 'snuff', e.pos),
   'lamp:relit': (e) => there('relight', e.pos),
   // Lamps, echoes and burning bodies have events of their own; only a pool is left.
@@ -101,8 +125,47 @@ export const RULES: { [K in Kind]?: Rule<K> } = {
   'checkpoint:reached': () => here('checkpoint'),
   'room:exit': () => here('door'),
   'boss:phase': () => here('boss-phase'),
+  'staff:missed': (e, view) => there('voice-ask', posOf(view, e.actorId)),
+  // Someone comes in by a door.
+  'guard:summoned': (e) => ({ sound: 'door', at: e.pos, reach: STAFF_REACH }),
+  'lamp:cut': (e) => there('lamp-cut', e.pos),
+  'screen:torn': (e) => there('screen-torn', e.pos),
+  'armour:deflect': (e) => there('deflect', e.pos),
+  // A swallowed hand lamp already sounds through `ability:absorbed`.
+  'handlamp:lit': (e) => there('relight', e.pos),
+  'curfew:bell': (e) => here(e.final ? 'curfew-final' : 'curfew'),
+  // What came out of a conduit knocks in its mouth.
+  sound: (e) => (e.via ? there('pipe', e.pos) : null),
+  'hammer:raise': (e) => wide('hammer-raise', e.pos),
+  'hammer:strike': (e) => wide('hammer', e.pos),
+  'hammer:broken': (e) => wide('hammer-broken', e.pos),
+  'bell:rung': (e, view) => wide(bellSound(view, e.bellId), e.pos),
+  'bell:dull': (e) => there('bell-dull', e.pos),
+  'bell:cracked': (e) => there('bell-crack', e.pos),
+  'bell:mended': (e) => there('bell-mend', e.pos),
+  'bell:toll': () => here('toll'),
+  'wave:started': (e) => there('wave', e.pos),
+  'charge:aimed': (e) => wide('armour-ready', e.from),
+  'zemheri:chill': (e) => (e.on ? here('zemheri-chill') : null),
+  'zemheri:entered': (e) => wide('zemheri-near', e.pos),
+  'zemheri:banished': (e) => there('zemheri-gone', e.pos),
+  'shade:dissolved': (e) => there('shade-out', e.pos),
+  'shade:reformed': (e) => there('shade-in', e.pos),
+  'shadow:attack': (e) => {
+    const sound = attackSound(e.attackId);
+    return sound ? there(sound, e.pos) : null;
+  },
+  'shadow:struck': (e) => there('tangle', e.pos),
+  'curtain:ripple': (e) => wide('billow', e.pos),
+  'hayali:swapped': (e) => there('dash', e.to),
+  'boss:finale': (e) => {
+    if (e.stage === 'kneel') return here('boss-phase');
+    if (e.stage === 'absorbed') return here('extinguish');
+    return e.stage === 'lamp-out' ? here('snuff') : null;
+  },
   // Silent on purpose: `noise` is what guards hear (the deed itself already sounded), `xp:gained`
-  // always arrives with its deed; level ups, secrets and death are staged moments (moments.ts).
+  // always arrives with its deed, a blow from the dark or a bell's answer arrives as `hit`; level ups,
+  // secrets and death are staged moments (moments.ts).
 };
 
 export function resolveCues(events: readonly SimEvent[], view: WorldView): Cue[] {

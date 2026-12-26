@@ -1,12 +1,15 @@
 /**
- * Builds assets/audio/ from the CC0 / CC-BY packs under .downloads/deepseek-research.
- * Trims, normalises and encodes every file to .ogg (Vorbis) with an .m4a (AAC) fallback.
+ * Builds assets/audio/ from the CC0 / CC-BY packs under .downloads/deepseek-research and the
+ * v0.1–v3 recordings listed in audio-late.mjs.
+ * Trims, normalises and encodes every file to .ogg (Vorbis) with an .m4a (AAC) fallback. Effects all
+ * sit at one perceived loudness (their place in the mix is the volume in src/audio/sounds.ts).
  * Run: node tools/build-audio.mjs [name...]   (needs ffmpeg on PATH; names limit what is rebuilt)
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { lateLoops, lateSfx } from './audio-late.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SRC = join(ROOT, '.downloads/deepseek-research');
@@ -25,6 +28,25 @@ function ffmpeg(args) {
   if (run.status !== 0) throw new Error(`ffmpeg failed: ${args.join(' ')}\n${run.stderr}`);
   return run.stderr;
 }
+
+/** Loudest 400 ms of every effect (LUFS), and the highest sample any file may reach (dBFS). */
+const SFX_LUFS = -18;
+const PEAK_DBFS = -1;
+/** How deep the limiter may shave a sharp knock to bring it up to loudness, dB. */
+const MAX_LIMIT_DB = 8;
+
+/** Loudest momentary loudness (short sounds padded to the 400 ms window) and sample peak. */
+export function measure(file) {
+  const run = spawnSync(
+    'ffmpeg',
+    ['-hide_banner', '-nostats', '-i', file, '-af', 'aformat=channel_layouts=mono,apad=pad_dur=0.4,volumedetect,ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-', '-f', 'null', '-'],
+    { encoding: 'utf8' },
+  );
+  const momentary = [...run.stdout.matchAll(/lavfi\.r128\.M=(-?[\d.]+)/g)].map((m) => Number(m[1]));
+  return { lufs: Math.max(...momentary), peak: Number(/max_volume: (-?[\d.]+) dB/.exec(run.stderr)[1]) };
+}
+
+const limiter = (dbfs) => `alimiter=limit=${(10 ** (dbfs / 20)).toFixed(4)}:attack=2:release=60:level=disabled`;
 
 const TRIM = 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse';
 
@@ -49,22 +71,39 @@ function renderSfx(name, layers) {
       : `${list.map((_, i) => `[a${i}]`).join('')}amix=inputs=${list.length}:duration=longest:normalize=0[m]`;
   const wav = join(TMP, `${name}.wav`);
   ffmpeg([...inputs, '-filter_complex', `${chains.join(';')};${mix}`, '-map', '[m]', '-c:a', 'pcm_f32le', wav]);
-  // Peak normalise to -3 dBFS; relative loudness lives in src/audio/sounds.ts.
-  const peak = Number(/max_volume: (-?[\d.]+) dB/.exec(ffmpeg(['-i', wav, '-af', 'volumedetect', '-f', 'null', '-']))[1]);
-  const final = join(TMP, `${name}.final.wav`);
-  ffmpeg(['-i', wav, '-af', `volume=${(-3 - peak).toFixed(2)}dB,afade=t=in:d=0.004`, final]);
-  encode(name, final, { vorbis: ['-q:a', '2'], aac: ['-b:a', '56k'] });
+  const raw = measure(wav);
+  let gain = Math.min(SFX_LUFS - raw.lufs, PEAK_DBFS - raw.peak + MAX_LIMIT_DB);
+  // The codecs overshoot a little: check what was written and pull it back under the ceiling.
+  let ceiling = PEAK_DBFS - 0.6;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const final = join(TMP, `${name}.final.wav`);
+    ffmpeg(['-i', wav, '-af', `volume=${gain.toFixed(2)}dB,${limiter(ceiling)},afade=t=in:d=0.004`, final]);
+    encode(name, final, { vorbis: ['-q:a', '2'], aac: ['-b:a', '56k'] });
+    const over = Math.max(...['ogg', 'm4a'].map((ext) => measure(join(OUT, `${name}.${ext}`)).peak)) - PEAK_DBFS;
+    if (over <= 0) return;
+    ceiling -= over + 0.2;
+  }
 }
 
 /** Seamless loop: the tail of the excerpt is cross-faded into its own head. */
-function renderLoop(name, src, { ss, len, fade, lufs, channels, vorbis, aac }) {
+function renderLoop(name, src, { ss, len, fade, lufs, channels, vorbis, aac, linear }) {
   const wav = join(TMP, `${name}.wav`);
-  const graph =
-    `[0:a]aformat=sample_rates=44100:channel_layouts=${channels === 1 ? 'mono' : 'stereo'},asplit[x][y];` +
-    `[x]atrim=${fade}:${len + fade},asetpts=PTS-STARTPTS[body];[y]atrim=0:${fade},asetpts=PTS-STARTPTS[head];` +
-    `[body][head]acrossfade=d=${fade}:c1=qsin:c2=qsin,loudnorm=I=${lufs}:TP=-3:LRA=11,aresample=44100[m]`;
-  ffmpeg(['-ss', String(ss), '-t', String(len + fade), '-i', join(SRC, src), '-filter_complex', graph, '-map', '[m]', wav]);
-  encode(name, wav, { vorbis, aac });
+  const format = `aformat=sample_rates=44100:channel_layouts=${channels === 1 ? 'mono' : 'stereo'}`;
+  // `fade: 0` is a piece composed to loop: cut to its exact length and left alone.
+  const cut =
+    fade === 0
+      ? `[0:a]${format},atrim=0:${len}`
+      : `[0:a]${format},asplit[x][y];` +
+        `[x]atrim=${fade}:${len + fade},asetpts=PTS-STARTPTS[body];[y]atrim=0:${fade},asetpts=PTS-STARTPTS[head];` +
+        `[body][head]acrossfade=d=${fade}:c1=qsin:c2=qsin`;
+  // `linear`: one gain for the whole loop, so layers meant to play together keep their balance.
+  const level = linear ? '' : `,loudnorm=I=${lufs}:TP=-3:LRA=11,aresample=44100`;
+  ffmpeg(['-ss', String(ss), '-t', String(len + fade), '-i', join(SRC, src), '-filter_complex', `${cut}${level}[m]`, '-map', '[m]', '-c:a', 'pcm_f32le', wav]);
+  if (!linear) return encode(name, wav, { vorbis, aac });
+  const measured = Number(/I:\s+(-?[\d.]+) LUFS/g.exec(ffmpeg(['-i', wav, '-af', 'ebur128=framelog=quiet', '-f', 'null', '-']))[1]);
+  const final = join(TMP, `${name}.final.wav`);
+  ffmpeg(['-i', wav, '-af', `volume=${(lufs - measured).toFixed(2)}dB,${limiter(-3)}`, final]);
+  encode(name, final, { vorbis, aac });
 }
 
 function encode(name, wav, { vorbis, aac }) {
@@ -115,6 +154,11 @@ const SFX = {
     { src: impact('impactSoft_heavy_001'), filter: 'asetrate=44100*0.6,aresample=44100,lowpass=f=140' },
     { src: impact('impactSoft_heavy_001'), filter: 'asetrate=44100*0.55,aresample=44100,lowpass=f=120', gain: -5, delayMs: 260 },
   ],
+  // A full lantern's glass, beating dully.
+  'lantern-pulse': [
+    { src: impact('impactGlass_light_000'), filter: 'asetrate=44100*0.4,aresample=44100,lowpass=f=520,afade=t=out:st=0.18:d=0.2', t: 0.5 },
+    { src: impact('impactSoft_heavy_001'), filter: 'asetrate=44100*0.7,aresample=44100,lowpass=f=150', gain: -6 },
+  ],
   'ui-move': [rpg('bookFlip2')],
   'ui-confirm': [rpg('bookPlace1')],
   'ui-back': [rpg('bookClose')],
@@ -142,16 +186,20 @@ const SFX = {
   ],
 };
 
+Object.assign(SFX, lateSfx(ROOT, SRC));
+
 const MUSIC = { fade: 3, lufs: -20, channels: 2, vorbis: ['-q:a', '0'], aac: ['-b:a', '56k'] };
 const LOOPS = {
   'music-calm': ['oga/deliberate_concealment.ogg', { ...MUSIC, ss: 20, len: 72 }],
   'music-searching': ['oga/I_know_your_secret.ogg', { ...MUSIC, ss: 8, len: 38, fade: 3 }],
   'music-alerted': ['oga/Battle_RPG_Theme.mp3', { ...MUSIC, ss: 12, len: 60 }],
-  'music-boss': ['oga/Epic_Boss_Battle_Loop.wav', { ...MUSIC, ss: 0, len: 82, fade: 2 }],
+  'music-boss': ['oga/Epic_Boss_Battle_Loop.wav', { ...MUSIC, ss: 0, len: 82, fade: 2, vorbis: ['-b:a', '56k'] }],
   'music-ending': ['oga/moongate_loop.flac', { ...MUSIC, ss: 18, len: 56 }],
   'amb-harbour': [fs('648656_harbor_at_night_ambience'), { ss: 40, len: 36, fade: 4, lufs: -28, channels: 1, vorbis: ['-q:a', '1'], aac: ['-b:a', '48k'] }],
   'amb-fire': ['oga/fire-1.wav', { ss: 0, len: 2.4, fade: 0.4, lufs: -26, channels: 1, vorbis: ['-q:a', '1'], aac: ['-b:a', '48k'] }],
 };
+
+Object.assign(LOOPS, lateLoops(ROOT, SRC));
 
 if (!existsSync(SRC)) throw new Error(`Source packs not found: ${SRC}`);
 mkdirSync(OUT, { recursive: true });

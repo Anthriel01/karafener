@@ -1,13 +1,15 @@
 /** Owner: engineer D. Turns events and the world view into sound and music. */
+import { LANTERN_PULSE } from '../content/cinematics';
 import type { SimEvent } from '../sim/contracts/events';
 import type { Vec2 } from '../sim/contracts/types';
 import type { WorldView } from '../sim/contracts/view';
 import { createEngine, type Volumes } from './engine';
 import { resolveCues } from './mapping';
 import { bossBrink, DEATH_CUES, lastBreath, NEAR_MISS, PEAKS, SINK_S, type PeakId } from './moments';
-import { createMusicDirector, fadeSeconds, musicTarget, type AudioMode, type MusicState } from './music';
-import type { LoopId, SoundId } from './sounds';
-import { fireLevel, spatialise } from './spatial';
+import { createMusicDirector, fadeSeconds, musicTarget, type AudioMode } from './music';
+import { LOOPS, type LoopId, type SoundId } from './sounds';
+import { fireLevel, spatialise, type Reach } from './spatial';
+import { loopsNear, themeFor } from './themes';
 
 export type { Volumes } from './engine';
 export type { PeakId } from './moments';
@@ -26,8 +28,8 @@ export interface AudioEngine {
   playAt(sound: SoundId, pos: Readonly<Vec2>, view: WorldView): void;
   /** A held breath of silence, then the peak. */
   peak(id: PeakId): void;
-  /** The death moment begins. */
-  die(): void;
+  /** The death moment begins; `speed` > 1 plays it faster (a repeat in the same room). */
+  die(speed?: number): void;
   /** Control is back after it (also when it was skipped). */
   revive(): void;
   setVolumes(volumes: Volumes): void;
@@ -36,13 +38,6 @@ export interface AudioEngine {
   dispose(): void;
 }
 
-const MUSIC_LOOPS: Partial<Record<MusicState, LoopId>> = {
-  calm: 'music-calm',
-  searching: 'music-searching',
-  alerted: 'music-alerted',
-  boss: 'music-boss',
-  ending: 'music-ending',
-};
 const HEARTBEAT_MS = 1500;
 const MURMUR_MS = 3800;
 /** Music level behind menus. */
@@ -54,9 +49,14 @@ export function createAudio(options: { cameraYawDeg: number; volumes: Volumes })
   let heartbeatMs = 0;
   let murmurMs = 0;
   let drawing = false;
+  let warmed = false;
+  /** The room whose music, and whose neighbours', has been asked for. */
+  let near = '';
+  /** How long the lantern has been full. */
+  let fullMs = 0;
 
-  const playAt = (sound: SoundId, at: Readonly<Vec2>, view: WorldView) => {
-    const { gain, pan } = spatialise(at, view.player.pos, options.cameraYawDeg);
+  const playAt = (sound: SoundId, at: Readonly<Vec2>, view: WorldView, reach?: Readonly<Reach>) => {
+    const { gain, pan } = spatialise(at, view.player.pos, options.cameraYawDeg, reach);
     engine.play(sound, { gain, pan });
   };
 
@@ -70,7 +70,7 @@ export function createAudio(options: { cameraYawDeg: number; volumes: Volumes })
     unlock: () => engine.unlock(),
     handleEvents(events, view) {
       for (const cue of resolveCues(events, view)) {
-        if (cue.at) playAt(cue.sound, cue.at, view);
+        if (cue.at) playAt(cue.sound, cue.at, view, cue.reach);
         else engine.play(cue.sound);
       }
       const isBoss = (id: number) => view.actors.some((a) => a.id === id && a.isBoss);
@@ -88,14 +88,35 @@ export function createAudio(options: { cameraYawDeg: number; volumes: Volumes })
     update(view, mode, frameMs) {
       if (!engine.context) return;
       engine.setBed(BED[mode] ?? 1);
+      // Only the title's two loops are fetched up front; a district comes as the player nears it.
+      if (mode === 'playing') {
+        if (!warmed) {
+          warmed = true;
+          engine.preloadLate();
+        }
+        const next = view.level.exits.map((exit) => exit.to);
+        const key = [view.level.id, ...next].join(' ');
+        if (key !== near) {
+          near = key;
+          engine.preload(loopsNear(view.level.id, next));
+        }
+      }
+      // The title plays the story's first theme, wherever the saved run stands.
+      const theme = themeFor(mode === 'title' ? '' : view.level.id);
       // The death moment leaves the layers where they are: the music comes back from there.
       if (mode !== 'dead') {
         const from = director.state;
         const state = director.update(musicTarget(mode, view.actors), frameMs);
         const fade = fadeSeconds(from, state);
-        for (const [name, loop] of Object.entries(MUSIC_LOOPS)) engine.setLoop(loop, name === state ? 1 : 0, fade);
+        const mix = state === 'ending' ? { 'music-ending': 1 } : (theme.music[state] ?? {});
+        for (const loop of Object.keys(LOOPS) as LoopId[]) {
+          if (loop.startsWith('music')) engine.setLoop(loop, mix[loop as keyof typeof mix] ?? 0, fade);
+        }
       }
-      engine.setLoop('amb-harbour', mode === 'ending' ? 0.4 : 1);
+      const air = mode === 'ending' ? (['amb-harbour', 0.4] as const) : theme.air;
+      for (const loop of Object.keys(LOOPS) as LoopId[]) {
+        if (loop.startsWith('amb') && loop !== 'amb-fire') engine.setLoop(loop, loop === air[0] ? air[1] : 0);
+      }
 
       const live = mode === 'playing';
       engine.setLoop('amb-fire', live ? fireLevel(view.lamps, view.player.pos, options.cameraYawDeg) : 0);
@@ -113,6 +134,14 @@ export function createAudio(options: { cameraYawDeg: number; volumes: Volumes })
         engine.play('heartbeat', { cue: true });
       }
 
+      // A full lantern's glass beats, fading, then holds still (in step with the HUD).
+      const was = fullMs;
+      fullMs = live && view.player.lanternExposed ? fullMs + frameMs : 0;
+      const beat = (ms: number) => Math.ceil(ms / LANTERN_PULSE.beatMs);
+      if (fullMs > 0 && fullMs < LANTERN_PULSE.forMs && beat(fullMs) > beat(was)) {
+        engine.play('lantern-pulse', { gain: 1 - 0.7 * (fullMs / LANTERN_PULSE.forMs) });
+      }
+
       // Searching guards mutter to themselves.
       murmurMs = live ? murmurMs + frameMs : 0;
       if (murmurMs >= MURMUR_MS) {
@@ -125,9 +154,9 @@ export function createAudio(options: { cameraYawDeg: number; volumes: Volumes })
     play: (sound) => engine.play(sound),
     playAt,
     peak,
-    die() {
-      engine.sink(SINK_S);
-      for (const cue of DEATH_CUES) engine.play(cue.sound, { delay: cue.at, gain: cue.gain ?? 1, cue: true });
+    die(speed = 1) {
+      engine.sink(SINK_S / speed);
+      for (const cue of DEATH_CUES) engine.play(cue.sound, { delay: cue.at / speed, gain: cue.gain ?? 1, cue: true });
     },
     revive: () => engine.surface(),
     setVolumes: (volumes) => engine.setVolumes(volumes),

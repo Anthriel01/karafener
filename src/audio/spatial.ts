@@ -9,15 +9,24 @@ const FAR = 18;
 const PAN_M = 9;
 const PAN_MAX = 0.75;
 
+/** A sound that has to carry further than most: silent beyond `farM`, `fall` shapes the way there. */
+export interface Reach {
+  farM: number;
+  fall: number;
+}
+
 export function spatialise(
   source: Readonly<Vec2>,
   listener: Readonly<Vec2>,
   cameraYawDeg: number,
+  reach?: Readonly<Reach>,
 ): { gain: number; pan: number } {
+  const far = reach?.farM ?? FAR;
+  const fall = reach?.fall ?? 1.5;
   const dx = source.x - listener.x;
   const dz = source.z - listener.z;
   const distance = Math.hypot(dx, dz);
-  const gain = distance <= NEAR ? 1 : Math.max(0, 1 - (distance - NEAR) / (FAR - NEAR)) ** 1.5;
+  const gain = distance <= NEAR ? 1 : Math.max(0, 1 - (distance - NEAR) / (far - NEAR)) ** fall;
   // Screen right on the ground is (cos yaw, -sin yaw), as in input/mapping.
   const yaw = cameraYawDeg * DEG2RAD;
   const right = dx * Math.cos(yaw) - dz * Math.sin(yaw);
