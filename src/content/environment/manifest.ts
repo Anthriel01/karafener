@@ -11,7 +11,35 @@ function salt(mesh: string, surface: 'floor' | 'wall' | 'prop' = 'prop', scale =
   return { ...part(mesh, scale, surface), url: saltUrl };
 }
 
+export const lateUrl = 'models/environment/perde.glb';
+function late(mesh: string) {
+  return { ...part(mesh), url: lateUrl };
+}
+
 export const manifest = {
+  fringe: late('fringe'), valance: late('valance'), seat: late('seat'),
+  ember: part('masonry'), coals: part('debris'), copper: part('pipe'),
+  colonnade: late('colonnade'),
+  fluted: late('fluted'),
+  woven: late('woven'),
+  votive: late('votive'),
+  grille: late('grille'),
+  fountain: late('fountain'),
+  hedge: late('hedge'),
+  flue: late('flue'),
+  anvil: late('anvil'),
+  workbench: late('workbench'),
+  dummy: late('dummy'),
+  shelf: late('shelf'),
+  rack: late('rack'),
+  book: late('book'),
+  folio: late('folio'),
+  gutter: late('gutter'),
+  mouth: late('mouth'),
+  cloth: late('cloth'),
+  wax: late('wax'),
+  bell: late('bell'),
+  sledge: late('sledge'),
   'floor/salt': salt('crust', 'floor'),
   'floor/crust': salt('frost', 'floor'),
   pan: salt('pan', 'wall'), hook: salt('hook'), mill: salt('mill'), paddles: salt('paddles'),
@@ -25,6 +53,7 @@ export const manifest = {
   'floor/chipped': part('chipped', 1, 'floor'),
   'floor/drain': part('drain', 1, 'floor'),
   'floor/wood': part('boards', 1, 'floor'),
+  plinth: part('plinth', 1, 'wall'),
   quay: part('dockwall', 1, 'wall'),
   ledge: part('cornice', 1, 'wall'),
   stone: part('masonry', 1, 'wall'),

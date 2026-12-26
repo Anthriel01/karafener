@@ -89,7 +89,7 @@ const sheathing = (kind: 'store' | 'shutter' | 'sluice'): Skin => (place, rng, {
 const shed: Skin = (place, rng, { x, z, w, d }) => {
   const height = rng.range(2.35, 3.15);
   const cx = x + w / 2, cz = z + d / 2;
-  place('quay', cx, cz, -0.08, { size: [w - 0.52, height, d - 0.52], shade: 0.47 });
+  place('plinth', cx, cz, -0.08, { size: [w - 0.52, height, d - 0.52], shade: 0.47 });
   for (const rot of [0, turn]) {
     const span = rot ? d : w;
     const n = Math.max(2, Math.round(span / 2.35));
@@ -115,7 +115,7 @@ function foundation(place: Place, r: Rect, top: number) {
   const n = Math.ceil(r.w / 3.2), m = Math.ceil(r.d / 3.2);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     if (i && j && i < n - 1 && j < m - 1) continue;
-    place('pan', r.x + (i + 0.5) * r.w / n, r.z + (j + 0.5) * r.d / m, -0.22,
+    place('plinth', r.x + (i + 0.5) * r.w / n, r.z + (j + 0.5) * r.d / m, -0.22,
       { size: [r.w / n, top + 0.09, r.d / m], shade: 0.7 });
   }
 }
@@ -127,7 +127,7 @@ export function saltBanks(place: Place, rng: Rng, level: LevelDef) {
   const cx = gate.x + gate.w / 2;
   const y = heightAt(level, { x: cx, z: 0 });
   place('sea', w / 2, d / 2, -1.56, { size: [130, 1, 130] });
-  place('quay', w / 2, d / 2, -2.34, { size: [w, 2.19, d] });
+  place('plinth', w / 2, d / 2, -2.34, { size: [w, 2.19, d] });
   for (const patch of level.terrain ?? []) {
     if (patch.kind === 'platform') foundation(place, patch.rect, patch.y);
     else {
@@ -155,7 +155,7 @@ export function saltBanks(place: Place, rng: Rng, level: LevelDef) {
     for (let i = 0; i < n; i++) {
       const at = (i + 0.5) * step;
       const px = west ? w : at, pz = west ? at : d;
-      place('quay', px, pz, -2.18, { size: [step, 2.04, 0.36], rot: west ? turn : 0 });
+      place('plinth', px, pz, -2.18, { size: [step, 2.04, 0.36], rot: west ? turn : 0 });
       place('ledge', px, pz, -0.13, { size: [step, 0.23, 0.28], rot: west ? turn : 0 });
       if (i % 2) place('timber', px, pz, -1.83, { size: [0.35, 2.24, 0.35] });
     }
@@ -166,7 +166,7 @@ export function saltBanks(place: Place, rng: Rng, level: LevelDef) {
         const at = a + span * i;
         const h = heightAt(level, { x: west ? 0 : at + span / 2, z: west ? at + span / 2 : 0 });
         const r = west ? { x: -5.6, z: at, w: 5.3, d: span } : { x: at, z: -5.6, w: span, d: 5.3 };
-        place('quay', r.x + r.w / 2, r.z + r.d / 2, -2.36, { size: [r.w, h + 2.36, r.d] });
+        place('plinth', r.x + r.w / 2, r.z + r.d / 2, -2.36, { size: [r.w, h + 2.36, r.d] });
         const onBank: Place = (asset, x, z, dy, opts) => place(asset, x, z, h + dy, opts);
         if ((i + (west ? 1 : 0)) % 3 === 1) {
           heap(onBank, rng, r, 'high');

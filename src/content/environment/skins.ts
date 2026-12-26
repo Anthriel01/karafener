@@ -1,6 +1,7 @@
 import type { Rng } from '../../core/rng';
 import type { Rect } from '../../core/math';
 import type { BlockerHeight } from '../../sim/contracts/level';
+import { lateSkins } from './workshops';
 import { saltSkins } from './saltworks';
 import type { AssetKey } from './manifest';
 
@@ -15,7 +16,10 @@ export interface Piece {
   /** Absolute local width, height and depth in metres, before rotation. */
   size?: [number, number, number];
   shade?: number;
+  tint?: number;
   line?: string;
+  /** Independently addressable scenery, excluded from static batches. */
+  node?: string;
   slope?: { axis: 'x' | 'z'; rise: number };
 }
 
@@ -66,7 +70,7 @@ export function house(place: Place, rng: Rng, r: Rect, base: number, h: number, 
   const { x, z, w, d } = r;
   const cx = x + w / 2, cz = z + d / 2;
   const shade = rng.range(0.68, 0.97);
-  place('quay', cx, cz, base, { size: [w - 0.5, h, d - 0.5], shade: shade * 0.55 });
+  place('plinth', cx, cz, base, { size: [w - 0.5, h, d - 0.5], shade: shade * 0.55 });
   const storeys = Math.max(1, Math.round(h / 3.25));
   const rise = h / storeys;
   for (const rot of [0, quarter]) {
@@ -118,7 +122,7 @@ const single = (asset: AssetKey, height: number): Skin => (place, rng, { x, z, w
 };
 
 export const skins: Record<string, Skin> = {
-  ...saltSkins,
+  ...saltSkins, ...lateSkins,
   'wall/plaster': wall,
   'house/two-storey': (place, rng, r) => house(place, rng, r, 0, 6.3),
   'bales/tarred': cargo('bale'),

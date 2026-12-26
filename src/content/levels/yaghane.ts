@@ -24,7 +24,7 @@ export default {
   ],
   spawns: [{ id: keeper, def: 'kandilci', pos: { x: 10, z: 5 }, facing: 0 }],
   playerStart: { pos: start, facing: Math.PI },
-  exits: [{ rect: { x: 8.7, z: 0, w: 2.6, d: 1.55 }, to: 'end', requires: 'boss' }],
+  exits: [{ rect: { x: 8.7, z: 0, w: 2.6, d: 1.55 }, to: 'siginak', requires: 'boss' }],
   checkpoints: [{ id: 'yaghane-kapisi', pos: start }],
   secrets: [{ id: 'yuzuk', pos: { x: 1.28, z: 1.25 } }],
 } satisfies LevelDef;

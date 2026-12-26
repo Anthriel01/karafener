@@ -1,5 +1,5 @@
 /**
- * npm exec vite-node tools/build-environment.ts
+ * npm exec -- vite-node tools/build-environment.ts [--salt | --late]
  * Flatten the CC0 kit hierarchy and sample its gradient atlases at the original vertices.
  * No runtime atlas switches. The only detached parts are the lamps' existing glass faces.
  */
@@ -7,10 +7,24 @@ import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { basename, join, sep } from 'node:path';
 import { Document, NodeIO, getBounds, type GLTF, type Texture } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { transformPrimitive, weld, prune } from '@gltf-transform/functions';
+import { compactPrimitive, simplify, transformPrimitive, weld, prune } from '@gltf-transform/functions';
 import sharp from 'sharp';
+import { MeshoptSimplifier } from 'meshoptimizer';
 
-const source = '.downloads/deepseek-research';
+const late = process.argv.includes('--late');
+const source = late ? 'references/harita-ve-cevre' : '.downloads/deepseek-research';
+const latePicks = {
+  'kaykit-dungeon-remastered': { colonnade: 'wall_arched', fluted: 'pillar_decorated', woven: 'banner_white', fringe: 'banner_triple_red',
+    valance: 'banner_patternB_red', votive: 'candle_triple' },
+  'kenney-graveyard-kit': { grille: 'iron-fence' },
+  'kenney-fantasy-town-kit': { fountain: 'fountain-round-detail', hedge: 'hedge', flue: 'chimney-base' },
+  'quaternius-fantasy-props-megakit': {
+    anvil: 'Anvil_Log', workbench: 'Workbench', dummy: 'Dummy', shelf: 'Shelf_Arch', rack: 'Peg_Rack',
+    book: 'Book_Stack_1', folio: 'Book_5', gutter: 'FarmCrate_Empty', mouth: 'Bucket_Metal',
+    cloth: 'Banner_1_Cloth', seat: 'Bench', wax: 'CandleStick_Triple',
+  },
+  mint: { bell: 'bell-source', sledge: 'hammer-source' },
+};
 const output = 'assets/models/environment';
 const files = (await readdir(source, { recursive: true })).filter(f => /\.gl(tf|b)$/.test(f));
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
@@ -47,7 +61,7 @@ const picks = {
   'Furniture-Bits': { runner: 'rug_rectangle_stripes_A' },
   'Halloween-Bits': { lamp: 'post_lantern', lantern: 'lantern_standing' },
   'fantasy-town-kit': {
-    hip: 'roof-point', awning: 'overhang', shutters: 'wall-window-shutters',
+    plinth: 'wall-block', hip: 'roof-point', awning: 'overhang', shutters: 'wall-window-shutters',
     pipe: 'chimney', chimney: 'chimney-top', cypress: 'tree-high', cart: 'cart',
   },
   'castle-kit': { plane: 'ground', turret: 'tower-square-top-roof-rounded', tower: 'tower-square-mid-windows' },
@@ -59,11 +73,23 @@ const picks = {
 };
 
 async function load(kit: string, name: string) {
+  if (kit === 'mint') {
+    const asset = name === 'bell-source' ? 'https://cdn.mint.gg/owned-artifacts/22b49f4835243b60d678cb104e7cbba4aee2cb4b79de26661f2ac9401f30f30e'
+      : 'https://cdn.mint.gg/owned-artifacts/beaed47d93b89751f5e36a357cb07290d4c7fe8309949480ab8666650c0c19ca';
+    const response = await fetch(asset, { signal: AbortSignal.timeout(45000) });
+    if (!response.ok) throw new Error('Cannot fetch ' + name + ': ' + response.status);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength !== (name === 'bell-source' ? 1253612 : 1646204)) throw new Error('Unexpected model size ' + name);
+    const doc = await io.readBinary(bytes);
+    await MeshoptSimplifier.ready;
+    await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: 0.06, error: 0.009 }));
+    return doc;
+  }
   const path = files.find(f => f.includes(kit) &&
     [name + '.gltf.glb', name + '.glb', name + '.gltf'].includes(basename(f)));
   if (!path) throw new Error('Missing kit model ' + name);
   const village = kit === 'medieval_village_extracted';
-  if (!kit.startsWith('fantasy_props') && !village) return io.read(join(source, path));
+  if (!kit.startsWith('fantasy_props') && !kit.startsWith('quaternius') && !village) return io.read(join(source, path));
   // Quaternius stores the PNGs two directories above the glTF, with bare filenames.
   const json: GLTF.IGLTF = JSON.parse(await readFile(join(source, path), 'utf8'));
   const resources: Record<string, Uint8Array<ArrayBuffer>> = {};
@@ -87,6 +113,19 @@ async function atlas(tex: Texture) {
 // Keep the painted value gradients while moving saturated reds, blues and greens into the night palette.
 function grade(key: string, r: number, g: number, b: number, height: number) {
   const value = (r * 0.3 + g * 0.55 + b * 0.15) / 150;
+  if (late) {
+    const swatches: Record<string, number[]> = {
+      fluted: [199, 190, 157], colonnade: [163, 174, 167], grille: [162, 159, 133],
+      fountain: b > r ? [68, 141, 144] : [185, 185, 168], hedge: [63, 114, 86],
+      valance: g > r * 0.56 ? [240, 189, 98] : [174, 43, 48], fringe: [235, 162, 77],
+      woven: [217, 191, 146], cloth: [221, 191, 141], flue: [127, 109, 93],
+      gutter: [215, 126, 63], mouth: [222, 142, 84], sledge: [185, 149, 118],
+      bell: [233, 155, 73], dummy: [177, 105, 73], folio: [192, 160, 112],
+    };
+    const tint = swatches[key] ?? (b >= r ? [138, 153, 153] : [151, 110, 77]);
+    const light = (0.53 + value * 0.54) * (0.73 + 0.27 * Math.min(1, height * 2.5));
+    return tint.map(v => Math.round(255 * Math.pow(Math.min(1, v * light / 255), 2.2)));
+  }
   if (salt) {
     const pale = ['crust', 'frost', 'pan', 'crystals', 'scatter', 'saltPile'].includes(key);
     const base = pale ? [228, 224, 202] : key === 'kilnRoof' || key === 'leanTo' ? [81, 109, 112]
@@ -121,7 +160,7 @@ function grade(key: string, r: number, g: number, b: number, height: number) {
   return tint.map(v => Math.round(255 * Math.pow(Math.min(1, v * (0.22 + value * 0.8) * foot / 255), 2.2)));
 }
 
-for (const [kit, names] of Object.entries(salt ? saltPicks : picks)) {
+for (const [kit, names] of Object.entries(late ? latePicks : salt ? saltPicks : picks)) {
   for (const [key, name] of Object.entries(names as Record<string, string>)) {
     const doc = await load(kit, name);
     const { min, max } = getBounds(doc.getRoot().listScenes()[0]!);
@@ -133,7 +172,9 @@ for (const [kit, names] of Object.entries(salt ? saltPicks : picks)) {
         transformPrimitive(part, node.getWorldMatrix());
         const points = part.getAttribute('POSITION')!;
         const uv = part.getAttribute('TEXCOORD_0')!;
-        const sample = await atlas(part.getMaterial()!.getBaseColorTexture()!);
+        const tex = part.getMaterial()?.getBaseColorTexture();
+        const flat = part.getMaterial()?.getBaseColorFactor() ?? [1, 1, 1, 1];
+        const sample = tex ? await atlas(tex) : () => [flat[0] * 255, flat[1] * 255, flat[2] * 255] as const;
         const offset = pos.length / 3;
         const luminous = [];
         for (let i = 0; i < points.getCount(); i++) {
@@ -143,7 +184,7 @@ for (const [kit, names] of Object.entries(salt ? saltPicks : picks)) {
           const y = p[1]! - min[1];
           pos.push(x, y, z);
           normal.push(...part.getAttribute('NORMAL')!.getElement(i, []));
-          const st = uv.getElement(i, []);
+          const st = uv?.getElement(i, []) ?? [0, 0];
           const [r, g, b] = sample(st[0]!, st[1]!);
           luminous.push((key === 'lamp' || key === 'lantern') && r > 225 && b < 120);
           colors.push(...grade(key, r, g, b, y / (max[1] - min[1] || 1)));
@@ -174,10 +215,33 @@ for (const [kit, names] of Object.entries(salt ? saltPicks : picks)) {
   }
 }
 await pack.transform(weld(), prune({ keepAttributes: true }));
+// Kit meshes contain separate vertices along every bevel. Keep light/glass boundaries
+// exact, then decimate decorative bevels below a pixel at gameplay distance.
+await MeshoptSimplifier.ready;
+for (const mesh of pack.getRoot().listMeshes()) {
+  const key = mesh.getName();
+  const p = mesh.listPrimitives()[0]!;
+  const index = p.getIndices()!;
+  if (index.getCount() < 320 || /lamp|lantern|cloth|banner|glass|grille|woven|sledge|bell/i.test(key)) continue;
+  const target = Math.floor(index.getCount() * 0.18 / 3) * 3;
+  const error = /^(tiles|kilnRoof|door|tower|turret|dummy|workbench|chain|anvil|rope|jetty|tun|cauldron|stoneTrim)$/.test(key) ? 0.028 : 0.016;
+  const surface = /^(boards|paving|chipped|crust|frost|tiles|kilnRoof|drain)$/.test(key);
+  const [small] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(index.getArray()!),
+    p.getAttribute('POSITION')!.getArray() as Float32Array, 3,
+    p.getAttribute('NORMAL')!.getArray() as Float32Array, 3,
+    surface ? [0.07, 0.07, 0.07] : [0.004, 0.004, 0.004], null, target, error, ['Permissive']);
+  index.setArray(new Uint16Array(small));
+  compactPrimitive(p);
+}
 await mkdir(output, { recursive: true });
-await io.write(join(output, salt ? 'tuzhane.glb' : 'kandiye.glb'), pack);
+await io.write(join(output, late ? 'perde.glb' : salt ? 'tuzhane.glb' : 'kandiye.glb'), pack);
 await mkdir('assets/textures', { recursive: true });
-if (salt) {
+if (late) {
+  await sharp(join(source, 'polyhaven-stone_tiles_02-1k/ph-stone_tiles_02_diff_1k.jpg'))
+    .greyscale().linear(0.56, 123).resize(768).webp({ quality: 83 }).toFile('assets/textures/avlu.webp');
+  await sharp(join(source, 'ambientcg-pavingstones142-1k/PavingStones142_1K-JPG_Color.jpg'))
+    .greyscale().linear(0.66, 94).resize(768).webp({ quality: 83 }).toFile('assets/textures/ocak.webp');
+} else if (salt) {
   await sharp(join(source, 'textures/acg-extracted/PavingStones049/PavingStones049_1K-JPG_Roughness.jpg'))
     .greyscale().linear(0.48, 135).resize(768).webp({ quality: 85 }).toFile('assets/textures/salt.webp');
 } else {

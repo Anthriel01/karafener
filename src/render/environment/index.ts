@@ -2,7 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { district, fixtureFor } from '../../content/environment/district';
 import { heightAt } from '../../sim/world/terrain';
-import { kitUrl, manifest, quayTexture, saltUrl } from '../../content/environment/manifest';
+import { kitUrl, lateUrl, manifest, quayTexture, saltUrl } from '../../content/environment/manifest';
 import type { Piece } from '../../content/environment/skins';
 import type { BuildEnvironment } from '../contracts';
 import { mergeScenery } from './merge';
@@ -45,12 +45,16 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
   root.name = 'Kandiye/' + level.id;
   const pieces = district(level);
   const extra = pieces.some(p => manifest[p.asset].url === saltUrl);
-  const [kit, cobbles, leaves, salt, brine] = await Promise.all([
+  const extended = pieces.some(p => manifest[p.asset].url === lateUrl);
+  const paving = level.theme === 'foundry' ? 'textures/ocak.webp'
+    : ['garden', 'theatre', 'workshop', 'cistern'].includes(level.theme) ? 'textures/avlu.webp' : quayTexture;
+  const [kit, cobbles, leaves, salt, brine, late] = await Promise.all([
     new GLTFLoader().loadAsync(base + kitUrl),
-    new T.TextureLoader().loadAsync(base + quayTexture),
+    new T.TextureLoader().loadAsync(base + paving),
     new T.TextureLoader().loadAsync(base + 'textures/leaves.webp'),
     extra ? new GLTFLoader().loadAsync(base + saltUrl) : null,
     level.theme === 'saltworks' ? new T.TextureLoader().loadAsync(base + 'textures/salt.webp') : null,
+    extended ? new GLTFLoader().loadAsync(base + lateUrl) : null,
   ]);
   cobbles.colorSpace = T.SRGBColorSpace;
   cobbles.wrapS = cobbles.wrapT = T.RepeatWrapping;
@@ -62,10 +66,20 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
   }
   const gate = level.exits.find(e => e.rect.z === 0)?.rect;
   const palette = materials(patcher, cobbles, leaves, brine, gate ? gate.x + gate.w / 2 : -100);
+  const districtTints = pieces.some(p => p.tint !== undefined);
   const geometries = new Map<string, T.BufferGeometry>();
   const defaults = new Set<T.Material>();
-  for (const pack of [kit, salt]) pack?.scene.traverse(o => {
+  for (const pack of [kit, salt, late]) pack?.scene.traverse(o => {
     if (!(o instanceof T.Mesh)) return;
+    // Baking a bright fabric or glowing coals into a normalized Uint8 attribute wraps RGB above 1.
+    // Keep the dynamic range through the static merge, including meshes sharing that material.
+    const attr = o.geometry.getAttribute('color');
+    if (districtTints && attr?.normalized && attr.array instanceof Uint8Array) {
+      // glTF may pad VEC3 to a four-byte stride. Read components through the accessor.
+      const linear = new T.BufferAttribute(new Float32Array(attr.count * 3), 3);
+      for (let i = 0; i < attr.count; i++) linear.setXYZ(i, attr.getX(i), attr.getY(i), attr.getZ(i));
+      o.geometry.setAttribute('color', linear);
+    }
     geometries.set(o.name, o.geometry);
     defaults.add(o.material);
   });
@@ -81,7 +95,32 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
     lampAnchors.set(lamp.id, anchor);
   }
   const batches = new Map<string, Piece[]>();
+  const fittings = new Map<string, T.Mesh>();
+  let linen: T.MeshStandardMaterial | undefined;
   for (const piece of pieces) {
+    if (piece.node) {
+      const geo = geometries.get(manifest[piece.asset].mesh)!;
+      let material = palette.get(piece.asset);
+      if (piece.asset === 'cloth') {
+        if (!linen) {
+          linen = material.clone();
+          linen.onBeforeCompile = material.onBeforeCompile;
+          linen.customProgramCacheKey = material.customProgramCacheKey;
+          linen.side = T.DoubleSide;
+          linen.transparent = true;
+          linen.opacity = level.theme === 'theatre' ? 0.73 : 0.82;
+          linen.depthWrite = false;
+        }
+        material = linen;
+      }
+      const mesh = new T.Mesh(geo, material);
+      mesh.name = piece.node;
+      matrix(piece, geo, 0).decompose(mesh.position, mesh.quaternion, mesh.scale);
+      mesh.receiveShadow = true;
+      fittings.set(piece.node, mesh);
+      root.add(mesh);
+      continue;
+    }
     const key = manifest[piece.asset].instancing ? piece.asset : piece.asset + '/' + (piece.line ?? '');
     if (!batches.has(key)) batches.set(key, []);
     batches.get(key)!.push(piece);
@@ -92,6 +131,8 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
   const lastHeat = new Map<string, number>();
   const instances: T.InstancedMesh[] = [];
   const color = new T.Color();
+  // Fire behind the kiln arch is self-lit. It never emits onto a walkable tile.
+  let ember: T.MeshBasicMaterial | undefined;
   for (const [name, list] of batches) {
     const first = list[0]!;
     const key = first.asset;
@@ -108,15 +149,19 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
       root.add(mesh);
       continue;
     }
-    const mesh = new T.InstancedMesh(geo, material, list.length);
+    const hot = key === 'ember' || key === 'coals';
+    if (hot) ember ??= new T.MeshBasicMaterial({ vertexColors: true });
+    const mesh = new T.InstancedMesh(geo, hot ? ember : material, list.length);
     mesh.name = name;
     mesh.receiveShadow = key !== 'window';
     // Cast only silhouettes that matter at game scale. Static batches share the shadow pass.
     mesh.castShadow = def.surface !== 'floor' &&
-      !['window', 'pipe', 'runner', 'scroll', 'rope', 'quay', 'ship', 'skiff', 'vine', 'jetty', 'chimney', 'awning', 'ledge', 'banner'].includes(key);
+      !['plinth', 'lattice', 'tiles', 'kilnRoof', 'door', 'tower', 'stoneTrim', 'stairs', 'colonnade', 'dummy',
+        'window', 'pipe', 'runner', 'scroll', 'rope', 'quay', 'ship', 'skiff', 'vine', 'jetty', 'chimney', 'awning',
+        'ledge', 'banner', 'ember', 'coals', 'copper'].includes(key);
     for (const [index, piece] of list.entries()) {
       mesh.setMatrixAt(index, matrix(piece, geo, 0));
-      mesh.setColorAt(index, color.setScalar(piece.shade ?? 1));
+      mesh.setColorAt(index, color.setHex(piece.tint ?? 0xffffff).multiplyScalar(piece.shade ?? 1));
       if (piece.line) {
         if (!pipes.has(piece.line)) pipes.set(piece.line, []);
         pipes.get(piece.line)!.push({ mesh, index });
@@ -141,7 +186,17 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
         for (let i = 0; i < list.length; i++) mesh.setMatrixAt(i, matrix(list[i]!, mesh.geometry, t));
         mesh.instanceMatrix.needsUpdate = true;
       }
+      for (const screen of view.screens) {
+        const cloth = fittings.get('screen/' + screen.id);
+        if (cloth) cloth.visible = !screen.torn;
+      }
+      for (const hammer of view.hammers ?? []) {
+        const head = fittings.get('hammer/' + hammer.id);
+        if (head) head.visible = !hammer.broken;
+      }
       for (const lamp of view.lamps) {
+        const tie = fittings.get('rope/' + lamp.id);
+        if (tie) tie.visible = !lamp.cut;
         const material = glass.get(lamp.id);
         if (!material) continue;
         const heat = lamp.lit ? 1 : lamp.relightProgress;
@@ -160,6 +215,8 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
       scenery.forEach(mesh => mesh.geometry.dispose());
       instances.forEach(mesh => mesh.dispose());
       geometries.forEach(geo => geo.dispose());
+      ember?.dispose();
+      linen?.dispose();
       palette.dispose();
       root.clear();
     },

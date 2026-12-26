@@ -36,7 +36,7 @@ export default {
   ],
   lamps: [
     { id: 'balya', type: 'wall-lamp', pos: { x: 7.55, z: 8.55 }, keeper: 'kapi' },
-    { id: 'tarti', type: 'street-lamp', pos: { x: 12.92, z: 9.6 }, keeper: 'kantar' },
+    { id: 'tarti', rope: true, type: 'street-lamp', pos: { x: 12.92, z: 9.6 }, keeper: 'kantar' },
     { id: 'revak', type: 'wall-lamp', pos: { x: 19.45, z: 8.4 }, keeper: 'gezici' },
   ],
   spawns: [

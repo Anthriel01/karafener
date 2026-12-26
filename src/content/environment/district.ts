@@ -3,13 +3,14 @@ import { createRng } from '../../core/rng';
 import type { LevelDef } from '../../sim/contracts/level';
 import type { ShiftRoom } from '../levels-next/shifts';
 import { floorRects, saltBanks, seat } from './saltworks';
+import { apparatus, precinct } from './workshops';
 import { isAsset, fixtures } from './manifest';
 import { house, quarter, skins, type Piece, type Place } from './skins';
 
 function floor(place: Place, rng: Rng, level: LevelDef) {
   for (const { rect: area, asset, y = 0 } of level.floors) for (const rect of floorRects(area, level.terrain)) {
     if (!isAsset(asset)) throw new Error('Unknown floor ' + asset);
-    const cols = Math.max(1, Math.round(rect.w / 2.1)), rows = Math.max(1, Math.round(rect.d / 2.1));
+    const cols = Math.max(1, Math.round(rect.w / 2.65)), rows = Math.max(1, Math.round(rect.d / 2.65));
     const w = rect.w / cols, d = rect.d / rows;
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const x = rect.x + w * (i + 0.5), z = rect.z + d * (j + 0.5);
@@ -27,14 +28,14 @@ function floor(place: Place, rng: Rng, level: LevelDef) {
 /** The paved quays sit above the tide. Keep full-height rigging outside the foreground sight lines. */
 function waterfront(place: Place, rng: Rng, { size: { w, d }, theme }: LevelDef) {
   place('sea', w / 2, d / 2, -1.56, { size: [130, 1, 130] });
-  place('quay', w / 2, d / 2, -2.35, { size: [w, 2.18, d] });
+  place('plinth', w / 2, d / 2, -2.35, { size: [w, 2.18, d] });
   for (const side of [0, quarter]) {
     const length = side ? d : w;
     const bank = side ? w : d;
     const n = Math.ceil(length / 2.3), step = length / n;
     for (let j = 0; j < n; j++) {
       const at = (j + 0.5) * step;
-      place('quay', side ? bank - 0.26 : at, side ? at : bank - 0.26, -2.1,
+      place('plinth', side ? bank - 0.26 : at, side ? at : bank - 0.26, -2.1,
         { size: [step, 1.98, 0.64], rot: side, shade: rng.range(0.76, 1) });
       place('ledge', side ? bank : at, side ? at : bank, -0.12,
         { size: [step, 0.24, 0.25], rot: side, shade: 0.85 });
@@ -92,8 +93,8 @@ function oldTown(place: Place, rng: Rng, level: LevelDef) {
   const { w, d } = level.size;
   const gate = level.exits.find(exit => exit.rect.z === 0)?.rect;
   const cx = gate ? gate.x + gate.w / 2 : w / 2;
-  place('quay', w / 2 - 10, -9, -2.2, { size: [w + 20, 2.16, 18] });
-  place('quay', -9, d / 2, -2.2, { size: [18, 2.16, d] });
+  place('plinth', w / 2 - 10, -9, -2.2, { size: [w + 20, 2.16, 18] });
+  place('plinth', -9, d / 2, -2.2, { size: [18, 2.16, d] });
   place('arch', cx, -0.46, 0, { size: [4.6, 4.2, 1.12] });
   place('stoneTrim', cx, 0.22, 0, { size: [3.15, 3.24, 0.56] });
   place('ledge', cx, -0.57, 4.18, { size: [4.86, 0.39, 1.36] });
@@ -158,7 +159,7 @@ function lights(place: Place, level: ShiftRoom) {
     pipe(place, x + offset, Math.min(z, target.pos.z), 0.1, Math.abs(target.pos.z - z), 0, target.id);
     place('pipe', x + offset, z, 0, { size: [0.24, 0.43, 0.24], line: target.id });
   }
-  for (const { pos, type, id } of level.lamps) {
+  for (const { pos, type, id, rope } of level.lamps) {
     const fixture = fixtureFor(type);
     const post = fixture.type === 'post';
     // Face across the patrol so a keeper approaching from the north can stand under the lantern.
@@ -181,6 +182,11 @@ function lights(place: Place, level: ShiftRoom) {
       const a = alongX ? 0.13 : x, b = alongX ? z : 0.13;
       pipe(place, a, b, 0.013, (alongX ? x : z) - 0.13, alongX ? quarter : 0, id);
       place('pipe', a, b, 0, { size: [0.2, 0.38, 0.2], line: id });
+    }
+    if (rope) {
+      // On the pole itself (it stands 0.43 m off the lantern), a touch towards the camera.
+      place('rope', post ? pos.x + 0.433 * side + 0.09 : x, z + 0.12, 1.3,
+        { tilt: quarter, rot: -side * quarter, scale: 0.46, node: 'rope/' + id });
     }
     if (post) {
       const rot = -side * quarter;
@@ -210,6 +216,7 @@ export function district(level: LevelDef) {
   } : absolute;
   floor(place, rng, level);
   if (level.theme === 'saltworks') saltBanks(absolute, rng, level);
+  else if (['foundry', 'cistern', 'workshop', 'garden', 'theatre'].includes(level.theme)) precinct(absolute, level);
   else {
     waterfront(absolute, rng, level);
     oldTown(absolute, rng, level);
@@ -227,6 +234,7 @@ export function district(level: LevelDef) {
   for (const { pos } of level.secrets ?? []) {
     place('scroll', pos.x, pos.z, 0.012, { rot: rng.range(0, Math.PI), size: [0.65, 0.14, 0.18] });
   }
+  apparatus(place, level);
   lights(place, level);
   for (const p of pieces) {
     if (p.asset === 'skiff' || p.asset === 'ship' || p.asset === 'jetty' || p.asset === 'dam') {

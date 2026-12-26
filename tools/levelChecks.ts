@@ -21,11 +21,31 @@ export function checkLevel(level: LevelDef, content: ContentIndex): string[] {
   if (level.terrain) checkTerrain(level).forEach(fail);
   const blocked = (p: Vec2, r: number): boolean =>
     p.x < r || p.z < r || p.x > level.size.w - r || p.z > level.size.d - r ||
-    level.blockers.some((b) => circleIntersectsRect(p, r, b.rect));
+    level.blockers.some((b) => circleIntersectsRect(p, r, b.rect)) ||
+    (level.screens ?? []).some((screen) => circleIntersectsRect(p, r, screen.rect));
 
   const unique = (kind: string, ids: string[]) => {
     for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) fail(`duplicate ${kind} id "${id}"`);
   };
+  for (const [type, values] of Object.entries({
+    screen: level.screens, conduit: level.conduits, hammer: level.hammers, bell: level.bells, secret: level.secrets,
+  })) unique(type, (values ?? []).map(v => v.id));
+  if (level.lamps.filter(lamp => lamp.rope).length * 3 > level.lamps.length) fail('too many cuttable lamps');
+  for (const screen of level.screens ?? []) {
+    const { x, z, w, d } = screen.rect;
+    if (x < 0 || z < 0 || w <= 0 || d <= 0 || x + w > level.size.w || z + d > level.size.d) {
+      fail('invalid screen ' + screen.id);
+    }
+  }
+  for (const link of level.conduits ?? []) {
+    if (blocked(link.a, radius) || blocked(link.b, radius)) fail('blocked conduit ' + link.id);
+  }
+  for (const hammer of level.hammers ?? []) {
+    if (hammer.periodMs <= hammer.windowMs || hammer.windowMs <= 0 || hammer.radius <= 0) fail('invalid hammer ' + hammer.id);
+  }
+  for (const bell of level.bells ?? []) {
+    if (blocked(bell.pos, radius)) fail('blocked bell ' + bell.id);
+  }
   unique('spawn', level.spawns.map((s) => s.id));
   unique('lamp', level.lamps.map((l) => l.id));
   unique('checkpoint', level.checkpoints.map((c) => c.id));
