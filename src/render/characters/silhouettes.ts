@@ -39,6 +39,11 @@ export class Silhouettes {
     this.root.add(this.lastKnown.root, ...this.soot.map((g) => g.root), ...this.echoes.map((g) => g.root));
   }
 
+  /** The soot copies, whose colour is a look (looks.ts). */
+  get trail(): readonly Ghost[] {
+    return this.soot;
+  }
+
   /** Starts a trail of soot copies behind a shadow step. */
   smear(): void {
     this.left = SMEAR_GHOSTS;

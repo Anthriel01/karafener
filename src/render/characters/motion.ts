@@ -30,6 +30,7 @@ export class BodyMotion {
   /** How much anticipation this body adds on top of its attack clips (guards telegraph, the hero is snappy). */
   coilScale = 1;
   private coil = 0;
+  private stepped = '';
   private dive = 0;
   private leanPitch = 0;
   private leanRoll = 0;
@@ -102,18 +103,51 @@ export class BodyMotion {
     // A shadow step throws the whole body into the travel direction.
     this.dive = approach(this.dive, body.alive && input.action?.id === 'dash' ? 1 : 0, dt, 35);
     const along = Math.cos(input.moveAngle);
-    add.leanPitch = this.leanPitch + this.dive * 0.38 * along;
-    add.leanRoll = this.leanRoll - this.dive * 0.25 * Math.sin(input.moveAngle);
+    add.leanPitch = this.leanPitch + this.dive * 0.62 * along;
+    add.leanRoll = this.leanRoll - this.dive * 0.3 * Math.sin(input.moveAngle);
+    view.glide.amount = this.dive;
+    if (input.action?.id === 'dash') view.glide.yaw = input.moveAngle;
     add.time = this.time;
     const still = body.alive && !body.action && input.speed < 0.2;
     add.breathe = approach(add.breathe, still ? (body.sneaking ? 1 : 0.3) : 0, dt, 200);
-    const coil = input.attackShape && input.attackShape !== 'projectile' && body.alive ? coilAt(this.action) : 0;
+    const generic = input.attackShape && input.attackShape !== 'projectile' && body.alive && !view.pole?.owns(input.action?.id);
+    const coil = generic ? coilAt(this.action) : 0;
     this.coil = approach(this.coil, coil * this.coilScale, dt, 28);
     add.coil = this.coil;
     add.stoop = view.spec.stoop ?? 0;
+    // Eyes on the target: the clips drop the head, which from the high camera hides face and weapon.
+    add.lookPitch = approach(add.lookPitch, body.alive && (input.attackShape || input.action?.id === 'dash') ? -0.3 : 0, dt, 60);
     add.slump = approach(add.slump, view.director.dazed ? 1 : 0, dt, 90);
     view.materials.flash.value = this.flash;
+
+    const ground = view.ground;
+    ground.x = view.root.position.x;
+    ground.y = view.root.position.y;
+    ground.z = view.root.position.z;
+    ground.facing = this.facing;
+    ground.vx = vx;
+    ground.vz = vz;
+    ground.sneaking = body.sneaking;
+    ground.hold = body.action !== null;
     view.animate(input, dt);
+    if (dt > 0) this.footwork(view, body.action, input.attackShape, dt);
+  }
+
+  /** The step under a strike or a stagger: weight goes onto the leading foot. */
+  private footwork(view: CharacterView, action: ActionView | null, shape: AttackShape['kind'] | null, dtMs: number): void {
+    if (!action) {
+      this.stepped = '';
+      return;
+    }
+    const staggered = action.id === 'stagger';
+    if (!staggered && (shape === null || shape === 'projectile')) return;
+    const at = staggered ? 0 : action.durations.windup - STRIKE_LEAD_MS;
+    const key = `${action.id}:${action.elapsedMs >= at}`;
+    if (key === this.stepped || action.elapsedMs < at || action.elapsedMs - dtMs * 2 > at) return;
+    this.stepped = key;
+    const side = action.id === 'dagger-2' ? 1 : 0;
+    if (staggered) view.stride.lunge(1, -0.24, 170, view.ground);
+    else view.stride.lunge(side, shape === 'line' ? 0.34 : 0.24, STRIKE_LEAD_MS + 20, view.ground);
   }
 
   private lean(vx: number, vz: number, dtMs: number, suppressed: boolean): void {

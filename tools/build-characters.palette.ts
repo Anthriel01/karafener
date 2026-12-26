@@ -4,6 +4,7 @@
  */
 import sharp from 'sharp';
 
+/** `'*'` paints every swatch that is not named: the source's own lightness in this colour. */
 export type Swatches = Record<string, readonly [number, number]>;
 
 const ATLAS = 256;
@@ -18,6 +19,9 @@ const FLESH: Swatches = {
   '6,3': [0x96806e, 0x64503f],
   '7,3': [0x96806e, 0x64503f],
 };
+
+/** A whole character in one family of colour: its own light and shade survive, skin stays skin. */
+export const tinted = (colour: number): Swatches => ({ ...FLESH, '*': [colour, colour] });
 
 /** The hero: soot-black and petrol cloth, copper trim, cold iron. */
 export const HERO: Swatches = {
@@ -116,6 +120,24 @@ export const LAMPLIGHTER: Swatches = {
   '7,2': [0x5a3a26, 0x281910],
 };
 
+/** Hayalî: crimson kaftan, gold edges, bare brown hands. */
+export const HAYALI: Swatches = {
+  ...FLESH,
+  '0,1': [0x9a2c24, 0x4a110e], // kaftan and sleeves
+  '3,0': [0x74201f, 0x320b0c], // its front
+  '5,0': [0xd6a94c, 0x7c5618], // gold trim
+  '4,0': [0xc59a42, 0x6e4a14], // cuffs and hem
+  '7,2': [0xa8876c, 0x6e5140], // hands
+  '0,2': [0xd6a94c, 0x7c5618],
+  '2,1': [0x5e1819, 0x22080a], // long over-coat
+  '2,2': [0x2a1c18, 0x120b09],
+  '7,1': [0x241a1c, 0x0f0a0b],
+  '3,2': [0x3a2016, 0x1a0d08],
+};
+
+/** The cloth over the lower face. */
+export const VEIL: Swatches = { '0,1': [0x2a2126, 0x0f0b0e] };
+
 /** The rogue's hood and mask worn by the lamp lighter: greased cowl, grey hair, soot cloth. */
 export const LAMPLIGHTER_HOOD: Swatches = {
   '0,0': [0x8a7462, 0x4e3e32], // weathered skin
@@ -129,6 +151,14 @@ export const LAMPLIGHTER_HOOD: Swatches = {
 export const IRON: Swatches = Object.fromEntries(
   Array.from({ length: 32 }, (_, i) => [`${i % 8},${Math.floor(i / 8)}`, [0x454a4c, 0x17191a] as const]),
 );
+
+const everywhere = (top: number, bottom: number): Swatches =>
+  Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`${i % 8},${Math.floor(i / 8)}`, [top, bottom] as const]));
+
+/** Staff shaft: oiled oak. */
+export const WOOD: Swatches = everywhere(0x6e4a2a, 0x2e1c0e);
+/** Its ferrules: worn iron that catches the light, so the butt reads when it strikes. */
+export const SHOD: Swatches = everywhere(0xa4adac, 0x4b5453);
 
 /** Halloween lantern: black iron frame, copper cap; the glass swatch is relit by the renderer. */
 export const LANTERN: Swatches = {
@@ -161,6 +191,9 @@ export async function recolour(source: Uint8Array, swatches: Swatches): Promise<
         data[i] = lerpChannel(swatch[0], swatch[1], t, 16);
         data[i + 1] = lerpChannel(swatch[0], swatch[1], t, 8);
         data[i + 2] = lerpChannel(swatch[0], swatch[1], t, 0);
+      } else if (swatches['*']) {
+        const lum = (0.3 * data[i]! + 0.59 * data[i + 1]! + 0.11 * data[i + 2]!) / 165;
+        for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, Math.round(lum * ((swatches['*'][0] >> (16 - c * 8)) & 0xff)));
       } else {
         const lum = 0.3 * data[i]! + 0.59 * data[i + 1]! + 0.11 * data[i + 2]!;
         data[i] = Math.round(lum * 0.42);

@@ -47,7 +47,7 @@ function slider(label: string, min: number, max: number, value: number, step: nu
 
 function buildPanel(): void {
   panel.replaceChildren();
-  for (const id of ['hero', 'guard', 'arbaletci', 'kandilci', 'all']) {
+  for (const id of [...Object.keys(MOVES), 'all']) {
     button(id.toUpperCase(), () => {
       current = id;
       stage.show(id);
@@ -79,6 +79,7 @@ Object.assign(window, {
   lab: {
     show: (id: string, move?: string, zoom?: number) => stage.show(id, move, zoom),
     face: (degrees: number) => (stage.facing = degrees),
+    tilt: (degrees: number) => (stage.pitch = degrees),
     /** Steps the clock in 1/60 s frames; renders each one. */
     advance(ms: number): void {
       for (let left = ms; left > 0.01; left -= 1000 / 60) stage.step(Math.min(left, 1000 / 60));

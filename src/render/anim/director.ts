@@ -23,8 +23,12 @@ export interface BodyAnimInput {
   moveAngle: number;
   sneaking: boolean;
   drawFraction: number;
-  /** Hold the shield up (alerted and able to parry). */
+  /** Level the weapon at a visible threat (alerted and able to parry). */
   guard: boolean;
+  /** Cycle position of the footwork, so the arms swing with the legs. */
+  gaitPhase?: number;
+  /** The feet step backwards. */
+  gaitBack?: boolean;
 }
 
 const RECOVER_FADE_MS = 150;
@@ -46,6 +50,8 @@ export class AnimationDirector {
   stateKey = '';
   /** True while the current layer covers the whole body. */
   fullBody = false;
+  /** False while the clip itself moves the legs (dash, jump, fall). */
+  feetPlanted = true;
 
   private readonly target: Pose;
   private readonly scratch: Pose;
@@ -113,6 +119,7 @@ export class AnimationDirector {
       this.overlayTorso();
     }
     this.fullBody = layer?.def.layer === 'full';
+    this.feetPlanted = input.alive && (!this.fullBody || layer?.def.feet === 'plant');
     this.dazed = input.alive && input.action?.id === 'stagger';
     if (layer) this.applyLayer(layer);
 
@@ -272,16 +279,21 @@ export class AnimationDirector {
     const slowGait = { duration: this.clips.duration(slow.clip), stride: slow.strideSpeed ?? 1 };
     const fastGait = fast ? { duration: this.clips.duration(fast.clip), stride: fast.strideSpeed ?? 3 } : null;
     mixGait(this.mix, this.speed, slowGait, fastGait);
-    this.phase = (this.phase + this.mix.rate * (dtMs / 1000) * (this.heading.back ? -1 : 1) + 1) % 1;
+    // The footwork owns the cycle; a body without feet (a test, a ghost) paces itself.
+    if (input.gaitPhase !== undefined) this.phase = input.gaitBack ? 1.5 - input.gaitPhase : input.gaitPhase;
+    else this.phase = (this.phase + this.mix.rate * (dtMs / 1000) * (this.heading.back ? -1 : 1) + 1) % 1;
     if (this.mix.move <= 0) return;
 
-    const cycle = (def: ClipDef): number => ((this.phase + (def.phase ?? 0)) % 1) * this.clips.duration(def.clip);
-    this.clips.sample(slow.clip, cycle(slow), this.scratch);
+    this.clips.sample(slow.clip, this.cycle(slow), this.scratch);
     if (fast && this.mix.run > 0) {
-      this.clips.sample(fast.clip, cycle(fast), this.scratchB);
+      this.clips.sample(fast.clip, this.cycle(fast), this.scratchB);
       mixPose(this.scratch, this.scratchB, this.mix.run);
     }
     mixPose(out, this.scratch, this.mix.move);
+  }
+
+  private cycle(def: ClipDef): number {
+    return ((this.phase + (def.phase ?? 0)) % 1) * this.clips.duration(def.clip);
   }
 
   private idleMs = 0;

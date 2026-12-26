@@ -3,10 +3,7 @@
  * director, procedural layers and lantern as the game.
  */
 import * as THREE from 'three';
-import arbaletciSet from '../../content/animsets/arbaletci';
-import guardSet from '../../content/animsets/guard';
-import kandilciSet from '../../content/animsets/kandilci';
-import playerSet from '../../content/animsets/player';
+import type { CharacterAnimSet } from '../../content/animsets/data/define';
 import { CHARACTER_MODELS, HERO_MODEL } from '../../content/animsets/data/models';
 import { content } from '../../content';
 import { DEG2RAD } from '../../core/angle';
@@ -15,6 +12,7 @@ import { loadCharacterAssets } from '../characters/assets';
 import { CharacterView } from '../characters/CharacterView';
 import { Lantern } from '../characters/lantern';
 import { BodyMotion } from '../characters/motion';
+import { TakedownGrip, takedownTwist } from '../characters/takedownGrip';
 import { Atmosphere, NIGHT } from '../light/atmosphere';
 import { LightGrid } from '../light/lightGrid';
 import { createPatcher } from '../light/patcher';
@@ -34,6 +32,7 @@ interface Actor {
 }
 
 const PAUSE_MS = 500;
+const BEAT_MS = 1600;
 
 export class Stage {
   private readonly scene = new THREE.Scene();
@@ -45,7 +44,12 @@ export class Stage {
   private focus = 'hero';
   private zoom = 4.2;
   facing = 45;
+  private grip: TakedownGrip | null = null;
+  /** The guard stands in front of the hero to be taken down. */
+  private partner = false;
   embers = 3;
+  /** Camera elevation, degrees: the game looks down at 35; a low angle shows the footwork. */
+  pitch = 35;
 
   constructor(
     private readonly gl: THREE.WebGLRenderer,
@@ -86,12 +90,10 @@ export class Stage {
     this.scene.add(plane, lines);
 
     const assets = await loadCharacterAssets();
-    const specs = [
-      { id: 'hero', model: HERO_MODEL, set: playerSet, x: -2.4 },
-      { id: 'guard', model: CHARACTER_MODELS.guard!, set: guardSet, x: -0.8 },
-      { id: 'arbaletci', model: CHARACTER_MODELS.arbaletci!, set: arbaletciSet, x: 0.8 },
-      { id: 'kandilci', model: CHARACTER_MODELS.kandilci!, set: kandilciSet, x: 2.6 },
-    ];
+    const specs = Object.keys(MOVES).map((id, i) => {
+      const model = id === 'hero' ? HERO_MODEL : CHARACTER_MODELS[id]!;
+      return { id, model, set: content.animsets.get(model.animset) as CharacterAnimSet, x: (i % 6) * 1.6 - 4 + (i >= 6 ? 0.8 : 0) };
+    });
     for (const { id, model, set, x } of specs) {
       const view = new CharacterView(
         model,
@@ -100,8 +102,10 @@ export class Stage {
       );
       // Laid out along the camera's right axis.
       const home = new THREE.Vector3(x * 0.707, 0, -x * 0.707);
+      if (id === 'hero') this.grip = new TakedownGrip(view);
       this.scene.add(view.root);
       if (view.swipe) this.scene.add(view.swipe.mesh);
+      if (id !== 'hero') for (const prop of ['bow', 'arrow']) view.showProp(prop, false);
       this.actors.push({ id, view, motion: new BodyMotion(), home, move: {}, elapsed: 0, travelled: 0, shotPlayed: false });
     }
     this.lantern = new Lantern(assets.lantern, patcher);
@@ -112,13 +116,17 @@ export class Stage {
   /** Focus one character ('all' shows the line-up) and give it a move. */
   show(id: string, move?: string, zoom?: number): void {
     this.focus = id;
-    this.zoom = zoom ?? (id === 'all' ? 5 : id === 'kandilci' ? 4.6 : 3.2);
+    this.zoom = zoom ?? (id === 'all' ? 8 : ['kandilci', 'canci', 'hayali', 'karakoncolos'].includes(id) ? 4.6 : 3.2);
+    this.partner = id === 'hero' && move === 'takedown';
     for (const actor of this.actors) {
-      actor.view.root.visible = id === 'all' || actor.id === id;
-      actor.move = (actor.id === id || id === 'all' ? MOVES[actor.id]![move ?? 'idle'] : undefined) ?? {};
+      const partner = this.partner && actor.id === 'guard';
+      actor.view.root.visible = id === 'all' || actor.id === id || partner;
+      const name = partner ? 'takedown-victim' : (move ?? 'idle');
+      actor.move = (actor.view.root.visible ? MOVES[actor.id]![name] : undefined) ?? {};
       actor.elapsed = 0;
       actor.travelled = 0;
       actor.shotPlayed = false;
+      actor.view.staff?.setPeriod(BEAT_MS, 0);
       actor.view.swipe?.clear();
       if (actor.view.swipe && !actor.view.root.visible) actor.view.swipe.mesh.visible = false;
     }
@@ -141,8 +149,8 @@ export class Stage {
     Object.assign(this.camera, { left: -halfH * this.aspect, right: halfH * this.aspect, top: halfH, bottom: -halfH });
     this.camera.updateProjectionMatrix();
     const yaw = 45 * DEG2RAD;
-    const pitch = 35 * DEG2RAD;
-    const target = new THREE.Vector3(look.x, 0.85, look.z);
+    const pitch = this.pitch * DEG2RAD;
+    const target = new THREE.Vector3(look.x, this.pitch < 20 ? 0.45 : 0.85, look.z);
     this.camera.position
       .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       .multiplyScalar(30)
@@ -179,10 +187,15 @@ export class Stage {
 
     // Travel along the heading and wrap, so foot sliding shows against the grid.
     actor.travelled += (moving ? speed : 0) * (dtMs / 1000);
-    const along = speed > 0 ? ((actor.travelled + 1.5) % 3) - 1.5 : 0;
+    const along = speed > 0 ? ((actor.travelled + 4) % 8) - 4 : 0;
     const position = actor.view.root.position;
     position.set(actor.home.x + Math.sin(heading) * along, 0, actor.home.z + Math.cos(heading) * along);
     if (this.focus !== 'all') position.sub(actor.home);
+    const lean = actor.id === 'hero' ? (this.grip?.lean(active) ?? 0) : 0;
+    const ahead = this.partner && actor.id === 'guard' ? 0.8 : lean;
+    if (this.partner && actor.id === 'guard') position.set(0, 0, 0);
+    position.x += Math.sin(facing) * ahead;
+    position.z += Math.cos(facing) * ahead;
 
     const body: BodyView = {
       id: 1,
@@ -207,10 +220,23 @@ export class Stage {
     const view = actor.view;
     view.additive.reach += ((action?.id === 'absorb' && active ? 1 : 0) - view.additive.reach) * Math.min(1, dtMs / 90);
     view.additive.reachTarget.set(position.x + Math.sin(facing) * 3, 2.1, position.z + Math.cos(facing) * 3);
+    const staff = view.staff;
+    if (staff) {
+      const busy = active ? (active.id === 'relight' ? 'light' : active.id === 'block' ? 'guard' : 'free') : null;
+      const stance = !body.alive ? 'free' : (move.stance ?? busy ?? (move.guard ? 'guard' : 'beat'));
+      if (stance === 'beat' && Math.floor(actor.elapsed / BEAT_MS) !== Math.floor((actor.elapsed - dtMs) / BEAT_MS)) staff.strike();
+      staff.update(stance, view.stride.moving, view.stride.phase, dtMs);
+    }
     actor.motion.step(view, body, action?.shape ?? null, 1, dtMs, 60, null);
-    view.root.rotation.y = actor.motion.facing;
+    view.root.rotation.y = actor.motion.facing + (this.partner && actor.id === 'guard' ? takedownTwist(actor.elapsed) : 0);
+    if (actor.id === 'hero') {
+      const victim = this.actors[1];
+      if (this.partner && victim) this.grip?.begin(victim.view);
+      this.grip?.apply(actor.motion.input.action);
+    }
     view.trail(actor.motion.input.action, actor.motion.input.attackShape, dtMs);
     actor.motion.coilScale = actor.id === 'hero' ? 0.4 : actor.id === 'kandilci' ? 0.9 : 1;
+    if (actor.id === 'golge' || actor.id === 'calinmis-golge') view.materials.flash.value = actor.motion.flash;
 
     if (actor.id === 'hero') this.dressHero(actor, dtMs);
   }

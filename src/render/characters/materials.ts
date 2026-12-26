@@ -15,7 +15,8 @@ const flameGlass = new MeshBasicMaterial({ color: 0xffb350 });
 export function dressCharacter(root: Object3D, patcher: LightMaterialPatcher, metalGlint = false): CharacterMaterials {
   const flash = { value: 0 };
   // Culling is off on every mesh: skinned bounds do not follow the animation.
-  const byTexture = new Map<Texture | null, MeshLambertMaterial>();
+  // Untextured parts (the bell, the sledge) carry their colour in the material instead.
+  const byTexture = new Map<Texture | number, MeshLambertMaterial>();
   root.traverse((node) => {
     if (!(node instanceof Mesh)) return;
     const source = node.material as MeshStandardMaterial;
@@ -24,13 +25,15 @@ export function dressCharacter(root: Object3D, patcher: LightMaterialPatcher, me
       node.material = flameGlass;
       return;
     }
-    let material = byTexture.get(source.map);
+    const look = source.map ?? source.color.getHex();
+    let material = byTexture.get(look);
     if (!material) {
-      material = new MeshLambertMaterial({ map: source.map, side: source.side });
+      material = new MeshLambertMaterial({ map: source.map, color: source.color, side: source.side });
+      material.userData.kfBase = material.color.clone();
       material.userData.kfFlash = flash;
       material.userData.kfGlint = metalGlint;
       patcher.patch(material, 'character');
-      byTexture.set(source.map, material);
+      byTexture.set(look, material);
     }
     node.material = material;
     node.castShadow = true;

@@ -71,6 +71,10 @@ const about = (bone: Object3D, axis: Vector3, angle: number, model: Object3D): v
   if (Math.abs(angle) > 1e-3) rotateInModel(bone, turn.setFromAxisAngle(axis, angle), model);
 };
 
+/** Turns a bone about a model axis. */
+export const turnBone = (bone: Object3D, axis: 'x' | 'y' | 'z', angle: number, model: Object3D): void =>
+  about(bone, axis === 'x' ? X : axis === 'y' ? Y : Z, angle, model);
+
 export function applyAdditive(bones: Bones, model: Object3D, a: Additive): void {
   // Legs follow the travel direction; the torso is turned back onto the aim.
   about(bones.hips, Y, a.hipYaw, model);
@@ -80,12 +84,13 @@ export function applyAdditive(bones: Bones, model: Object3D, a: Additive): void 
   const breath = Math.sin(a.time * 2.1) * a.breathe;
   about(bones.spine, X, a.leanPitch, model);
   about(bones.spine, Z, a.leanRoll, model);
-  about(bones.chest, X, breath * 0.045 - a.flinch * 0.45, model);
-  bones.hips.position.y += breath * 0.01;
+  about(bones.chest, X, breath * 0.075 - a.flinch * 0.45, model);
+  // Planted feet stay put, so this flexes the knees.
+  bones.hips.position.y += breath * 0.024;
 
   about(bones.chest, Y, a.lookYaw * 0.22, model);
   about(bones.head, Y, a.lookYaw * 0.72, model);
-  about(bones.head, X, a.lookPitch - a.flinch * 0.3 - breath * 0.025, model);
+  about(bones.head, X, a.lookPitch - a.flinch * 0.3 - breath * 0.05, model);
 
   // The weapon is in the right hand: winding up turns that shoulder away, the strike drives it through.
   about(bones.spine, Y, -a.coil * 0.34, model);

@@ -11,91 +11,15 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, mergeDocuments, meshopt, prune, resample, unpartition } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { buildRig, measureStride, measureSwing, toClip } from './build-characters.analyze';
-import { borrow, cutTriangles, splitGlass } from './build-characters.mesh';
-import { GUARD, HERO, IRON, LAMPLIGHTER, LAMPLIGHTER_HOOD, LANTERN, RANGER, recolour, type Swatches } from './build-characters.palette';
+import { ADVENTURERS, CHARACTERS, HALLOWEEN, type CharacterSpec, type Prop } from './build-characters.cast';
+import { borrow, cutTriangles, loadMint, reshape, splitGlass } from './build-characters.mesh';
+import { LANTERN, recolour, type Swatches } from './build-characters.palette';
 
-const ADVENTURERS = 'references/karakterler/kaykit-adventurers-2.0';
 const RIGS = 'references/animasyonlar/kaykit-character-animations-1.1/Rig_Medium/Rig_Medium_';
-const HALLOWEEN =
-  '.downloads/deepseek-research/kaykit/KayKit-Halloween-Bits-1.0/KayKit-Halloween-Bits-1.0-main/addons/kaykit_halloween_bits/Assets/gltf';
 const OUT = 'assets/models/characters';
 const DATA = 'src/content/animsets/data';
-
-/** A weapon under a hand joint; `turn` (quaternion) and `shift` fix how it sits in this clip set. */
-interface Prop {
-  name: string;
-  file: string;
-  joint: 'handslot.r' | 'handslot.l';
-  turn?: [number, number, number, number];
-  shift?: [number, number, number];
-  scale?: [number, number, number];
-  /** Source folder; the adventurers' weapon folder by default. */
-  dir?: string;
-  /** Source swatches, when not the wearer's. */
-  swatches?: Swatches;
-  /** The source is a lantern: its glass becomes a glowing primitive. */
-  glass?: boolean;
-  /** Triangles whose corners all match are cut out of the prop (source units). */
-  cut?: (x: number, y: number, z: number) => boolean;
-}
-
-const H = Math.SQRT1_2;
-
-interface CharacterSpec {
-  id: string;
-  source: string;
-  swatches: Swatches;
-  /** Mesh nodes of the source that are left out. */
-  drop?: string[];
-  props: Prop[];
-  /** Skinned meshes borrowed from another character of the same rig. */
-  donor?: { source: string; meshes: string[]; swatches: Swatches };
-}
-
-const CHARACTERS: CharacterSpec[] = [
-  {
-    id: 'hero',
-    source: 'Rogue_Hooded',
-    swatches: HERO,
-    props: [
-      { name: 'dagger', file: 'dagger', joint: 'handslot.r' },
-      // String towards the archer.
-      { name: 'bow', file: 'bow_withString', joint: 'handslot.l', turn: [0, 1, 0, 0] },
-      // Along the drawing arm, nock at the fingers.
-      { name: 'arrow', file: 'arrow_bow', joint: 'handslot.r', turn: [-H, 0, 0, H], shift: [0, 0.55, 0] },
-    ],
-  },
-  {
-    id: 'bekci',
-    source: 'Knight',
-    swatches: GUARD,
-    props: [
-      { name: 'sword', file: 'sword_1handed', joint: 'handslot.r' },
-      { name: 'shield', file: 'shield_square', joint: 'handslot.l' },
-    ],
-  },
-  {
-    id: 'arbaletci',
-    source: 'Ranger',
-    swatches: RANGER,
-    // The stock lies along the hand's forward axis (+x in this rig).
-    props: [{ name: 'crossbow', file: 'crossbow_2handed', joint: 'handslot.r', turn: [0, H, 0, H] }],
-  },
-  {
-    id: 'kandilci',
-    source: 'Mage',
-    swatches: LAMPLIGHTER,
-    // A lamplighter, not a wizard: an old hooded, masked head over the robe, and a lamp post's iron
-    // (without its brace) for a hooked pole with a lantern on it.
-    drop: ['Mage_Hat', 'Mage_Head'],
-    donor: { source: 'Rogue_Hooded', meshes: ['RogueHooded_Head', 'RogueHooded_Mask'], swatches: LAMPLIGHTER_HOOD },
-    props: [
-      // Grip about a third of the way up; thinned into an iron pole.
-      { name: 'staff', file: 'post', dir: HALLOWEEN, swatches: IRON, joint: 'handslot.r', scale: [0.42, 0.66, 0.42], shift: [0, -0.85, 0], cut: (_x, y, z) => y > 2.25 && y < 3.1 && z > 0.005 },
-      { name: 'staffLamp', file: 'lantern_hanging', dir: HALLOWEEN, swatches: LANTERN, joint: 'handslot.r', scale: [0.45, 0.45, 0.45], shift: [0, 1.17, 0.5], glass: true },
-    ],
-  },
-];
+/** Downloaded sources are kept here (gitignored). */
+const CACHE = '.downloads/j';
 
 /** Clips by source file. Only these ship. */
 const CLIPS: Record<string, string[]> = {
@@ -171,22 +95,29 @@ function attach(document: Document, source: Document, spec: Prop, joint: Node): 
   }
 }
 
+async function loadProp(io: NodeIO, entry: Prop, swatches: Swatches): Promise<Document> {
+  if (entry.mint) return loadMint(io, `${CACHE}/${entry.file}.glb`, entry.mint);
+  const prop = await io.read(`${entry.dir ?? `${ADVENTURERS}/silahlar`}/${entry.file}.gltf`);
+  await repaint(prop, entry.swatches ?? swatches);
+  return prop;
+}
+
 async function buildCharacter(io: NodeIO, spec: CharacterSpec): Promise<void> {
   const document = await io.read(`${ADVENTURERS}/karakterler/${spec.source}.glb`);
   await repaint(document, spec.swatches);
   for (const entry of spec.props) {
-    const prop = await io.read(`${entry.dir ?? `${ADVENTURERS}/silahlar`}/${entry.file}.gltf`);
-    await repaint(prop, entry.swatches ?? spec.swatches);
+    const prop = await loadProp(io, entry, spec.swatches);
     if (entry.glass) splitGlass(prop);
-    if (entry.cut) cutTriangles(prop, entry.cut);
+    if (entry.cut) cutTriangles(prop, entry.cut, entry.cutAny);
     attach(document, prop, entry, nodeNamed(document, entry.joint));
   }
   for (const node of document.getRoot().listNodes()) if (spec.drop?.includes(node.getName())) node.dispose();
-  if (spec.donor) {
-    const donor = await io.read(`${ADVENTURERS}/karakterler/${spec.donor.source}.glb`);
-    await repaint(donor, spec.donor.swatches);
-    borrow(document, donor, spec.donor.meshes);
+  for (const donor of spec.donors ?? []) {
+    const other = await io.read(`${ADVENTURERS}/karakterler/${donor.source}.glb`);
+    await repaint(other, donor.swatches);
+    borrow(document, other, donor.meshes);
   }
+  for (const { mesh, move } of spec.reshape ?? []) reshape(document, mesh, move);
   await write(io, document, `${OUT}/${spec.id}.glb`);
 }
 

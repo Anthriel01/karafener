@@ -26,6 +26,8 @@ export interface ClipDef extends AnimClipDef {
   /** Action entry to play once when this action runs out on its own (reload after a shot). */
   then?: string;
   thenMs?: number;
+  /** A full-body action whose stance stays on the floor: the clip moves the body, the feet step. */
+  feet?: 'plant';
 }
 
 export interface CharacterAnimSet extends AnimSetDef {
