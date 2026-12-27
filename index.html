@@ -4,18 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0E1416" />
-    <meta name="description" content="Tarayıcıda oynanan izometrik gizlilik oyunu." />
+    <meta name="description" content="An isometric stealth game in the browser: swallow the light, use the dark." />
     <link rel="icon" type="image/png" sizes="32x32" href="/art/icon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/art/icon-192.png" />
     <link rel="apple-touch-icon" href="/art/apple-touch-icon.png" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Karafener" />
-    <meta property="og:description" content="Tarayıcıda oynanan izometrik gizlilik oyunu." />
-    <!-- Some link previews want a full address here: set it when the public URL is known. -->
-    <meta property="og:image" content="art/social.jpg" />
+    <meta property="og:description" content="An isometric stealth game in the browser: swallow the light, use the dark." />
+    <meta property="og:url" content="https://anthriel01.github.io/karafener/" />
+    <meta property="og:image" content="https://anthriel01.github.io/karafener/art/social.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/fonts/grenze-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/grenze-gotisch-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!--
+      The title painting, the loading screen's lantern and what the first room is built from, asked for
+      before the script runs and in the order they are seen (tests/preload.test.ts).
+    -->
+    <link rel="preload" href="/art/title-key-art.webp" as="image" type="image/webp" fetchpriority="high" />
+    <link rel="preload" href="/art/hud-lantern.jpg" as="image" fetchpriority="high" />
+    <link rel="preload" href="/models/environment/kandiye.glb" as="fetch" crossorigin fetchpriority="low" />
+    <link rel="preload" href="/models/characters/hero.glb" as="fetch" crossorigin fetchpriority="low" />
+    <link rel="preload" href="/models/characters/anims.glb" as="fetch" crossorigin fetchpriority="low" />
+    <link rel="preload" href="/textures/leaves.webp" as="image" type="image/webp" crossorigin fetchpriority="low" />
+    <link rel="preload" href="/textures/quay.webp" as="image" type="image/webp" crossorigin fetchpriority="low" />
     <title>Karafener</title>
     <style>
       /* Ink before the bundle arrives. */
@@ -25,7 +36,7 @@
   <body>
     <canvas id="game"></canvas>
     <div id="ui"></div>
-    <noscript>Karafener için JavaScript açık olmalı.</noscript>
+    <noscript>Karafener needs JavaScript. / Karafener için JavaScript açık olmalı.</noscript>
     <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>

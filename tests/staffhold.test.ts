@@ -12,8 +12,8 @@ beforeAll(async () => {
   skeleton = await loadSkeleton();
 });
 
-/** Butt height over the floor (m) after each frame. */
-function play(ms: number, stance: (t: number) => StaffStance): number[] {
+/** Butt height over the floor (m) after each frame; `out` gets its distance from the body's axis. */
+function play(ms: number, stance: (t: number) => StaffStance, out: number[] = []): number[] {
   const puppet = createPuppet(skeleton, 'guard');
   const staff = puppet.view.staff!;
   staff.setPeriod(PERIOD, 0);
@@ -27,7 +27,9 @@ function play(ms: number, stance: (t: number) => StaffStance): number[] {
     staff.update(stance(t), 0, 0, FRAME);
     stepPuppet(puppet, body, { speed: 0 });
     puppet.view.root.updateWorldMatrix(true, true);
-    heights.push(slot.localToWorld(point.set(0, -STAFF_GRIP, 0)).y);
+    slot.localToWorld(point.set(0, -STAFF_GRIP, 0));
+    heights.push(point.y);
+    out.push(Math.hypot(point.x, point.z));
   }
   return heights;
 }
@@ -43,8 +45,11 @@ describe('watchman staff', () => {
   });
 
   it('freezes in the air the moment he suspects something', () => {
-    const heights = play(3000, (t) => (t < 1000 ? 'beat' : 'still'));
-    expect(at(heights, 2000)).toBeGreaterThan(0.25);
+    const out: number[] = [];
+    const heights = play(3000, (t) => (t < 1000 ? 'beat' : 'still'), out);
+    // Half a metre up and clear of the body, soon after he stops.
+    expect(at(heights, 1300)).toBeGreaterThan(0.5);
+    expect(at(out, 2000)).toBeGreaterThan(0.6);
     expect(Math.abs(at(heights, 2900) - at(heights, 2000))).toBeLessThan(0.005);
   });
 });

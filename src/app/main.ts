@@ -6,6 +6,10 @@ import { createInput } from '../input';
 import { createRenderer } from '../render';
 import { createUi } from '../ui';
 import { Game } from './Game';
+import { createGameLoading } from './loading';
+import { deferRenderer } from './loading/deferredRenderer';
+import { watchRenderer } from './loading/settle';
+import { createStore } from './loading/store';
 import { defaultSettings } from './save';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
@@ -19,10 +23,13 @@ const startLevelId = asked && content.levels.has(asked) ? asked : content.startL
 const askedSeed = Number(query.get('seed')) || 0;
 const seed = askedSeed || 1;
 
-const renderer = createRenderer(canvas, content);
+// Every file is fetched in the background and kept here; nothing is ever handed to the player as a download.
+const store = createStore();
+const renderer = deferRenderer(() => createRenderer(canvas, content));
 const audio = createAudio({
   cameraYawDeg: content.balance.presentation.cameraYawDeg,
   volumes: defaultSettings(),
+  read: (url) => store.get(url),
 });
 // The UI only calls back after the game exists.
 const ui = createUi(
@@ -53,7 +60,20 @@ const ui = createUi(
     onNewNight: () => game.onNewNight(),
   },
   content,
+  (url) => store.get(url),
 );
+const loading = createGameLoading({
+  content,
+  store,
+  audio,
+  ui,
+  base: import.meta.env.BASE_URL,
+  async build(files, report) {
+    const watch = watchRenderer(files.filter((url) => url.endsWith('.glb')));
+    renderer.start();
+    await watch(report);
+  },
+});
 const input = createInput({
   surface: canvas,
   screenToGround: (x, y) => renderer.screenToGround(x, y),
@@ -68,6 +88,7 @@ const game: Game = new Game({
   audio,
   ui,
   input,
+  loading,
   storage: () => window.localStorage,
   seed,
   newSeed: () => askedSeed || crypto.getRandomValues(new Uint32Array(1))[0] || 1,
@@ -114,6 +135,10 @@ const tick = (now: number) => {
   requestAnimationFrame(tick);
 };
 requestAnimationFrame(tick);
+
+// The title waits here for what "Start" and "Continue" lead into; the room behind it is the saved one.
+const shown = game.view.level.id;
+void loading.boot([...new Set([startLevelId, shown])], shown);
 
 // Read-only handle for smoke tests and debugging.
 if (import.meta.env.DEV) Object.assign(window, { karafener: game });

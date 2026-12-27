@@ -2,7 +2,7 @@
  * In-game readouts. The writing rule (DESIGN §11): the lantern, the foot ring, sound and icons say
  * what is going on; the only words are the room's and the boss's names and a key hint.
  */
-import { LANTERN_PULSE } from '../content/cinematics';
+import { isAct, LANTERN_PULSE } from '../content/cinematics';
 import { tMaybe } from '../content/strings';
 import type { ContentIndex } from '../sim/contracts/content';
 import type { WorldView } from '../sim/contracts/view';
@@ -27,6 +27,8 @@ export interface Hud {
   setDevice(device: InputDevice): void;
   setAction(action: KeyAction | null): void;
   setGlass(color: number | null): void;
+  /** Only the key hint is left, without the room's own hints. */
+  setFinale(on: boolean): void;
   enterRoom(name: string, info?: RoomInfo): void;
   /** The end of the death moment takes the bar with it. */
   fadeOut(amount: number): void;
@@ -79,6 +81,7 @@ export function createHud(content: ContentIndex): Hud {
   let info: RoomInfo | undefined;
   let device: InputDevice = 'keys';
   let action: KeyAction | null = null;
+  let finale = false;
   /** How long the lantern has been full. */
   let fullMs = 0;
 
@@ -88,7 +91,7 @@ export function createHud(content: ContentIndex): Hud {
     if (!actor || !content.bosses.has(actor.defId)) return;
     const def = content.bosses.get(actor.defId);
     setText(bossName, tMaybe(`actor.${actor.defId}`) ?? def.name);
-    const thresholds = def.phases.map((p) => p.atHpFraction);
+    const thresholds = def.phases.filter(isAct).map((p) => p.atHpFraction);
     const fraction = actor.hp / actor.maxHp;
     const fills = wickFills(fraction, thresholds);
     while (wicks.children.length < fills.length) wicks.append(el('div', 'wick', el('i')));
@@ -113,7 +116,7 @@ export function createHud(content: ContentIndex): Hud {
     const inside = view.level.hints?.find(
       (h) => pos.x >= h.rect.x && pos.x <= h.rect.x + h.rect.w && pos.z >= h.rect.z && pos.z <= h.rect.z + h.rect.d,
     );
-    const taught = inside && !(info?.usedKeys.has(inside.key) ?? false) ? inside : null;
+    const taught = !finale && inside && !(info?.usedKeys.has(inside.key) ?? false) ? inside : null;
     const shown = taught
       ? { key: taught.key, label: tMaybe(`hint.${taught.key}`) ?? taught.text }
       : action;
@@ -121,6 +124,8 @@ export function createHud(content: ContentIndex): Hud {
     if (!shown) return;
     setText(hintKey, tMaybe(device === 'pad' ? `key.pad.${shown.key}` : `key.${shown.key}`) ?? shown.key);
     setText(hintText, shown.label);
+    // The finale names the key and nothing else.
+    hintText.hidden = shown.label === '';
   }
 
   /** A full lantern's glass beats dully for a while, then holds still. */
@@ -132,15 +137,25 @@ export function createHud(content: ContentIndex): Hud {
     lantern.elements[1]!.style.setProperty('--beat', glow.toFixed(3));
   }
 
+  /** Which parts stand, for the mode and the scene. */
+  function arrange(): void {
+    for (const element of elements) {
+      const gone = mode === 'off' || (mode === 'dying' && element !== top) || (finale && element !== hint);
+      element.classList.toggle('off', gone);
+    }
+  }
+
   return {
     elements,
     setMode(next) {
       mode = next;
-      for (const element of elements) {
-        element.classList.toggle('off', next === 'off' || (next === 'dying' && element !== top));
-        element.style.opacity = '';
-      }
+      for (const element of elements) element.style.opacity = '';
+      arrange();
       top.classList.toggle('dying', next === 'dying');
+    },
+    setFinale(on) {
+      finale = on;
+      arrange();
     },
     update(view, frameMs) {
       const p = view.player;

@@ -161,6 +161,13 @@
   right: 5%;
   text-align: right;
 }
+/* "The Lamplighter" is twice as long as "Kandilci": smaller, lower and wider, clear of the figure. */
+html:lang(en) .card-name {
+  bottom: 7%;
+  max-width: 44%;
+  font-size: calc(100 * var(--u));
+  text-shadow: var(--keyline), 0 0 16px var(--ink), 0 0 48px var(--ink);
+}
 /* A district's name, where the title sits: top left, over its picture. */
 .zone-name {
   position: absolute;
@@ -169,10 +176,42 @@
   font-family: var(--title-face);
   font-weight: 400;
   font-size: calc(64 * var(--u));
-  text-shadow: var(--keyline), 0 0 24px var(--ink);
+  text-shadow: var(--keyline), 0 0 12px var(--ink), 0 0 32px var(--ink);
   animation: veil-in 700ms ease-out;
 }
 /* The shadows' return: the world plays it; this only listens for a skip. */
 .screen-cinematic.clear {
   background: transparent;
+}
+
+/* The last painting comes up out of the dark. */
+.screen-cinematic.ending-picture {
+  animation: veil-in 2400ms ease-out;
+}
+/* A name lighting over a lamp as it goes out: the lit line of the wall, for a breath. */
+.name-glint {
+  position: fixed;
+  z-index: 5;
+  width: calc(120 * var(--u));
+  height: 2px;
+  margin: -1px 0 0 calc(-60 * var(--u));
+  pointer-events: none;
+  background: var(--saffron);
+  box-shadow: 0 0 calc(14 * var(--u)) calc(2 * var(--u)) var(--copper);
+  opacity: 0;
+  animation: name-glint 1100ms ease-out;
+}
+@keyframes name-glint {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  18% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.05) translateY(calc(-18 * var(--u)));
+  }
 }

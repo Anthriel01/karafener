@@ -1,0 +1,116 @@
+/*
+ * The lantern that fills while files arrive. On the title it stands where the menu will come, on a
+ * soft patch of soot; over a room it dims all of it. Its light is the progress: dark at nothing, lit
+ * glass at full.
+ */
+.loading {
+  position: fixed;
+  left: max(32px, 4vw);
+  top: calc(max(20px, 4vh) + 96 * var(--u));
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  text-shadow: var(--keyline);
+}
+/*
+ * The title painting is busy: soot gathers behind the column and thins out before it reaches the
+ * hooded figure below.
+ */
+.loading:not(.over-world) {
+  width: calc(240 * var(--u));
+}
+.loading:not(.over-world)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(-56 * var(--u)) calc(-96 * var(--u));
+  background: radial-gradient(closest-side, rgb(14 20 22 / 92%) 45%, rgb(14 20 22 / 78%) 68%, rgb(14 20 22 / 0%));
+  pointer-events: none;
+}
+.loading.over-world {
+  inset: 0;
+  justify-content: center;
+  background: rgb(14 20 22 / 82%);
+}
+.loading-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(12 * var(--u));
+}
+.loading-lantern {
+  position: relative;
+  width: calc(132 * var(--u));
+  height: calc(200 * var(--u));
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.loading-lantern.painted {
+  opacity: 1;
+}
+/* Cut to its own shape instead of screen-blended: this layer has nothing under it to blend with. */
+.loading-lantern .lantern {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  mix-blend-mode: normal;
+  filter: brightness(calc(0.28 + 0.72 * var(--filled, 0)));
+  transition: filter 240ms linear;
+}
+.loading-lantern .lantern-pane {
+  opacity: var(--filled, 0);
+  transition: opacity 240ms linear;
+  animation: loading-flame 1.7s steps(5, end) infinite;
+}
+@keyframes loading-flame {
+  30% {
+    filter: brightness(0.82);
+  }
+  70% {
+    filter: brightness(0.93);
+  }
+}
+:root[data-reduce-flashes='true'] .loading-lantern .lantern-pane {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-lantern .lantern-pane {
+    animation: none;
+  }
+}
+.loading-line {
+  width: calc(180 * var(--u));
+  height: 3px;
+  background: var(--rule);
+}
+.loading-line i {
+  display: block;
+  height: 100%;
+  background: var(--bone);
+  transform-origin: left;
+  transform: scaleX(var(--filled, 0));
+  transition: transform 240ms linear;
+}
+.loading-text {
+  margin: 0;
+  font-size: calc(22 * var(--u));
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--bone);
+}
+.loading-retry[hidden],
+.loading-line[hidden] {
+  display: none;
+}
+
+/* The menu stands aside until the files are in, then comes up softly. */
+.screen-title .menu {
+  transition: opacity 420ms ease-out;
+}
+#ui[data-held] .screen-title .menu {
+  opacity: 0;
+  visibility: hidden;
+}

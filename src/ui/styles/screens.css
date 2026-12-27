@@ -170,8 +170,18 @@
   width: min(calc(560 * var(--u)), calc(100vw - 48px));
   padding: 24px 0;
 }
+/* Two columns, so the whole list is on one page of a wide screen. */
+.screen-credits .page {
+  width: min(calc(1120 * var(--u)), calc(100vw - 48px));
+  columns: 2 calc(440 * var(--u));
+  column-gap: calc(48 * var(--u));
+}
+.credit-group {
+  break-inside: avoid;
+}
 /* The way back stays on screen while the list scrolls under it. */
 .screen-credits .menu.inline {
+  column-span: all;
   position: sticky;
   bottom: 0;
   padding: 8px 0;
@@ -344,32 +354,39 @@ input[type='range']:focus-visible {
   margin: auto;
 }
 
-/* Ending: the rooms' seals, lower left, away from the ledger. */
+/* Ending: the rooms' seals, lower left, away from the ledger. Every room of the night, in two columns. */
 .seal-column {
   position: absolute;
-  left: max(24px, 4vw);
+  left: max(24px, 3vw);
   bottom: max(20px, 4vh);
-  padding: calc(12 * var(--u)) calc(18 * var(--u));
+  max-height: calc(100% - 2 * max(20px, 4vh));
+  overflow-y: auto;
+  padding: calc(8 * var(--u)) calc(18 * var(--u));
   background: rgb(14 20 22 / 86%);
 }
+.room-seals {
+  columns: 2;
+  column-gap: calc(24 * var(--u));
+}
 .room-seal {
+  break-inside: avoid;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(24 * var(--u));
+  gap: calc(12 * var(--u));
   border-bottom: 1px solid var(--rule);
   padding: calc(4 * var(--u)) 0;
 }
 .room-seal .stamp-row {
-  gap: calc(14 * var(--u));
+  gap: calc(6 * var(--u));
   justify-content: flex-end;
 }
 .room-seal .stamp {
-  font-size: calc(15 * var(--u));
+  font-size: calc(13 * var(--u));
   gap: 0;
-  min-width: calc(52 * var(--u));
+  min-width: calc(42 * var(--u));
 }
 .room-seal .stamp-ink {
-  width: calc(40 * var(--u));
-  height: calc(40 * var(--u));
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
 }

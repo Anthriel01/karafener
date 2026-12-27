@@ -1,13 +1,15 @@
 /** Owner: engineer D. Plain DOM: HUD, the layers over the world, and one overlay screen at a time. */
 import './styles/base.css';
 import './styles/screens.css';
+import './styles/loading.css';
 import './styles/hud.css';
 import './styles/moments.css';
 import './styles/ledger.css';
 import type { ContentIndex } from '../sim/contracts/content';
 import { createBarkLayer } from './barks';
 import { createHud } from './hud';
-import { bossCardScreen, openingScreen, shadesScreen, zoneScreen, type CinematicScreen } from './screens/cinematic';
+import { createLoading } from './loading';
+import { bossCardScreen, endingPictureScreen, openingScreen, shadesScreen, zoneScreen, type CinematicScreen } from './screens/cinematic';
 import { creditsScreen } from './screens/credits';
 import { dailyScreen } from './screens/daily';
 import { deathScreen, type DeathScreen } from './screens/death';
@@ -23,20 +25,31 @@ import { padMenu } from './padMenu';
 import type { ScreenModel, Ui, UiCallbacks } from './types';
 
 export type * from './types';
+export { clipKind, clipUrl } from './screens/cinematic';
 
 const PREVIOUS_KEYS = new Set(['ArrowUp', 'KeyW']);
 const NEXT_KEYS = new Set(['ArrowDown', 'KeyS']);
 
-export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: ContentIndex): Ui {
+/** A file's bytes; the app hands in the one that keeps what arrived. */
+type Read = (url: string) => Promise<ArrayBuffer>;
+
+const readFile: Read = async (url) => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return response.arrayBuffer();
+};
+
+export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: ContentIndex, read = readFile): Ui {
   const hud = createHud(content);
   const barks = createBarkLayer();
   const stamps = createExitStamps(() => callbacks.onSound('ui-confirm'));
+  const loading = createLoading();
   const abort = new AbortController();
   let screen: Screen | null = null;
   let death: DeathScreen | null = null;
   let cinematic: CinematicScreen | null = null;
   let name: ScreenModel['screen'] | null = null;
-  root.append(barks.element, ...hud.elements, stamps.element);
+  root.append(barks.element, ...hud.elements, stamps.element, loading.element);
 
   const plain = () => document.documentElement.dataset['reduceFlashes'] === 'true';
 
@@ -45,9 +58,9 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
       case 'title':
         return titleScreen(model, callbacks, plain);
       case 'opening':
-        return (cinematic = openingScreen(callbacks));
+        return (cinematic = openingScreen(callbacks, read));
       case 'bossCard':
-        return (cinematic = bossCardScreen(model, callbacks));
+        return (cinematic = bossCardScreen(model, callbacks, read));
       case 'zone':
         return (cinematic = zoneScreen(model, callbacks));
       case 'shades':
@@ -67,16 +80,18 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
       case 'dead':
         return (death = deathScreen(callbacks));
       case 'ending':
-        return endingScreen(model, callbacks);
+        return model.picture ? (cinematic = endingPictureScreen(callbacks)) : endingScreen(model, callbacks);
       case 'playing':
         return null;
     }
   }
 
   /** Menu buttons of the current screen, in reading order. */
-  const items = () => [
-    ...(screen?.element.querySelectorAll<HTMLElement>('.item, .choice, .toggle, .look, input') ?? []),
-  ];
+  const items = () => {
+    const retry = loading.action();
+    if (retry) return [retry];
+    return [...(screen?.element.querySelectorAll<HTMLElement>('.item, .choice, .toggle, .look, input') ?? [])];
+  };
 
   window.addEventListener(
     'keydown',
@@ -111,6 +126,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
     node.className = className;
     node.addEventListener('animationend', () => node.remove());
     root.append(node);
+    return node;
   };
 
   return {
@@ -160,13 +176,29 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks, content: Con
     setDevice: (device) => hud.setDevice(device),
     setAction: (action) => hud.setAction(action),
     setGlass: (color) => hud.setGlass(color),
+    setFinale: (on) => hud.setFinale(on),
+    glint(x, y) {
+      const node = veil('name-glint');
+      node.style.left = `${Math.round(x)}px`;
+      node.style.top = `${Math.round(y)}px`;
+    },
     pad(action) {
       if (screen) padMenu(action, items(), callbacks);
+    },
+    hold(held) {
+      root.toggleAttribute('data-held', held);
+      // The menu could not take the focus while it was held.
+      if (!held && name === 'title' && !screen?.element.contains(document.activeElement)) {
+        items()[0]?.focus({ preventScroll: true });
+      }
+    },
+    loading(view, retry) {
+      loading.show(view, retry, name !== 'title');
     },
     dispose() {
       abort.abort();
       screen?.element.remove();
-      for (const element of [barks.element, stamps.element, ...hud.elements]) element.remove();
+      for (const element of [barks.element, stamps.element, loading.element, ...hud.elements]) element.remove();
     },
   };
 }

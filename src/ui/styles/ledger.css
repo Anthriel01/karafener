@@ -17,7 +17,8 @@
 }
 .screen-ledger .page {
   position: relative;
-  width: min(calc(760 * var(--u)), calc(100vw - 48px));
+  /* Wide enough for the seals' two columns, each with three English terms on one line. */
+  width: min(calc(920 * var(--u)), calc(100vw - 48px));
   /* Each page starts at the same height, so turning them does not move the tabs. */
   height: calc(100vh - 48px);
   display: flex;

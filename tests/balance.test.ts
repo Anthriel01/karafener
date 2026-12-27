@@ -5,6 +5,8 @@ import type { SimWorld } from '../src/sim/contracts/world';
 import { createRig, guardAhead } from './helpers/rig';
 import { EAST, guardAt, level as aiLevel, setup as aiSetup, SOUTH, WEST } from './aiFixtures';
 import { career, exploit } from '../tools/sim/career';
+import canci from '../tools/sim/minds/canci';
+import hayali from '../tools/sim/minds/hayali';
 import kandilci from '../tools/sim/minds/kandilci';
 import { summarise } from '../tools/sim/stats';
 
@@ -214,5 +216,33 @@ describe('the Kandilci fight keeps its shape', () => {
       exploit(kandilci, { style: 'balanced', profile: 'average', seed: 77 * n, attempts: 4 }, content),
     );
     expect(attempts.filter((a) => a.won).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+/** Çancı and Hayalî cost too much to sample here: a few players, and only what must never happen. */
+describe('the later fights keep their shape', () => {
+  it('kill by pace and openings: no blow passes 24 light or 46 heavy', () => {
+    const blows = content.attacks.all().filter((a) => a.id.startsWith('canci-') || a.id.startsWith('hayali-'));
+    expect(blows.length).toBeGreaterThan(0);
+    for (const blow of blows) expect(blow.damage, blow.id).toBeLessThanOrEqual(46);
+    for (const { lightDamage, heavyDamage } of [content.balance.late.canci, content.balance.late.hayali]) {
+      expect(lightDamage).toBeLessThanOrEqual(24);
+      expect(heavyDamage).toBeLessThanOrEqual(46);
+    }
+    expect(content.balance.late.hayali.shadowDamage).toBeLessThanOrEqual(24);
+  });
+
+  it('can be beaten, but not by everyone at once', { timeout: 30_000 }, () => {
+    const careers = [
+      [canci, 3],
+      [hayali, 1],
+    ].flatMap(([mind, players]) =>
+      Array.from({ length: players as number }, (_, i) =>
+        career(mind as typeof canci, { profile: 'average', seed: 1000 + i * 7919 }, content),
+      ),
+    );
+    for (const c of careers) expect(c.needed).toBeLessThanOrEqual(15);
+    expect(summarise(careers).timeouts).toBeLessThanOrEqual(0.2);
+    expect(careers.flatMap((c) => c.attempts).length).toBeGreaterThan(careers.length);
   });
 });

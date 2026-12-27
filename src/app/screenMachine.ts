@@ -1,4 +1,5 @@
 /** Owner: engineer D. Which screen is up, which transitions are legal, and where "back" leads. */
+import { BOSS_CARD_MS, OPENING, ZONE_MS } from '../content/cinematics';
 import type { ScreenName } from '../ui/types';
 
 export type ScreenState = ScreenName;
@@ -22,6 +23,13 @@ const TRANSITIONS: Readonly<Record<ScreenState, readonly ScreenState[]>> = {
 
 /** Screens that open on top of another one and return to it. */
 const OVERLAYS: ReadonlySet<ScreenState> = new Set<ScreenState>(['settings', 'credits', 'hideout']);
+
+/** Screens that hold the game for a moment and then give way to the room. */
+export const TIMED: Partial<Record<ScreenState, number>> = { opening: OPENING.totalMs, bossCard: BOSS_CARD_MS, zone: ZONE_MS };
+/** Overlays and pictures keep the music of what is behind them. */
+export const KEEPS_MUSIC: ReadonlySet<ScreenState> = new Set<ScreenState>([
+  'settings', 'credits', 'hideout', 'opening', 'bossCard', 'zone', 'shades', 'daily',
+]);
 
 export interface ScreenMachine {
   readonly current: ScreenState;

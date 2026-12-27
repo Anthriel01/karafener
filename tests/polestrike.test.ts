@@ -15,12 +15,12 @@ beforeAll(async () => {
 });
 
 /** Lantern end (metres, body frame) late in the windup, and once the blow has landed. */
-function poses(id: string): { wound: Vector3; hit: Vector3 } {
+function poses(id: string, hand = 'handslotr', along = LANTERN_END): { wound: Vector3; hit: Vector3 } {
   const puppet = createPuppet(skeleton, 'kandilci');
   const def = content.attacks.get(id);
   const durations = { windup: def.windupMs, active: def.activeMs, recover: def.recoverMs };
   const action = { id, phase: 'windup' as const, elapsedMs: 0, durations };
-  const slot = puppet.view.model.getObjectByName('handslotr')!;
+  const slot = puppet.view.model.getObjectByName(hand)!;
   const body = {
     id: 1, pos: { x: 0, z: 0 }, prevPos: { x: 0, z: 0 }, height: 0, facing: 0, velocity: { x: 0, z: 0 },
     radius: 0.6, hp: 1, maxHp: 1, alive: true, action: null as typeof action | null, sneaking: false, hitstopMs: 0, band: 2 as const,
@@ -32,7 +32,7 @@ function poses(id: string): { wound: Vector3; hit: Vector3 } {
       puppet.motion.step(puppet.view, body, def.shape.kind, 1, FRAME, 60, null);
     }
     puppet.view.root.updateWorldMatrix(true, true);
-    return slot.localToWorld(new Vector3(0, LANTERN_END, 0));
+    return slot.localToWorld(new Vector3(0, along, 0));
   };
   return { wound: at(def.windupMs * 0.7), hit: at(def.windupMs + def.activeMs) };
 }
@@ -52,5 +52,15 @@ describe('lamp pole', () => {
       const { wound, hit } = poses(id);
       expect(wound.distanceTo(hit), id).toBeGreaterThan(0.6);
     }
+  });
+});
+
+/** The throwing hand late in the windup of each of the two throws. */
+describe('the two throws', () => {
+  it('takes the lantern over the shoulder and slings the oil from the knee', () => {
+    const hand = (id: string): Vector3 => poses(id, 'handslotl', 0).wound;
+    const lantern = hand('kandilci-lantern');
+    const oil = hand('kandilci-oil');
+    expect(lantern.y - oil.y).toBeGreaterThan(0.9);
   });
 });

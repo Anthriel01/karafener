@@ -29,6 +29,8 @@ export function createArena() {
   let tracks: ShadeTrack[] = [];
   let wait = -1;
   let ms = 0;
+  /** The walk is under way inside the finale, on the stage itself. */
+  let joined = false;
 
   const inArena = (view: WorldView) => view.actors.some((a) => a.isBoss && a.alive && SHADE_BOSSES.includes(a.defId));
 
@@ -44,6 +46,7 @@ export function createArena() {
       recorder.reset();
       wait = -1;
       ms = 0;
+      joined = false;
       tracks = [];
       shadeStage.frames = [];
     },
@@ -59,9 +62,31 @@ export function createArena() {
     fell(pile: readonly ShadeTrack[] | undefined): ShadeTrack[] {
       return recorder.commit(pile ?? []);
     },
+    /**
+     * The walk starts now, as part of the scene on screen: no darkening, no screen of its own.
+     * Returns the pile with this try on it.
+     */
+    join(pile: readonly ShadeTrack[] | undefined): ShadeTrack[] {
+      tracks = recorder.commit(pile ?? []);
+      joined = tracks.length > 0;
+      ms = 0;
+      return tracks;
+    },
+    get walking() {
+      return joined && ms < playback.totalMs;
+    },
+    /** Once per frame; `true` on the frame the joined walk reaches the lantern. */
+    walk(frameMs: number, view: WorldView): boolean {
+      if (!joined || ms >= playback.totalMs) return false;
+      const before = ms;
+      ms += frameMs;
+      shadeStage.frames = ms < playback.totalMs ? shadeFrames(tracks, ms, view.player.pos) : [];
+      return before < playback.walkMs && ms >= playback.walkMs;
+    },
     /** The boss went out. Returns the pile with this try on it, or `null` if this arena has no replay. */
     won(defId: string, pile: readonly ShadeTrack[] | undefined): ShadeTrack[] | null {
       if (!SHADE_BOSSES.includes(defId)) return null;
+      if (joined) return tracks;
       tracks = recorder.commit(pile ?? []);
       wait = tracks.length > 0 ? AFTER_FINALE_MS : -1;
       return tracks;

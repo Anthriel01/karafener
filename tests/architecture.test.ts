@@ -92,7 +92,8 @@ export function violations(file: string, code: string): string[] {
   return out;
 }
 
-describe('architecture', () => {
+// Parsing every file in src takes longer than the default five seconds on a loaded machine.
+describe('architecture', { timeout: 20_000 }, () => {
   it('has only known top-level folders', () => {
     expect(readdirSync(SRC).filter((name) => !(name in LAYERS))).toEqual([]);
   });

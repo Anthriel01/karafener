@@ -19,6 +19,8 @@ export interface ModelContext {
   zone: { art: string; name: string };
   /** The ending on screen is the true one: a new night can follow. */
   trueEnd: boolean;
+  /** The ending's picture still stands alone. */
+  picture?: boolean;
 }
 
 export function screenModel(screen: ScreenState, context: ModelContext): ScreenModel {
@@ -64,6 +66,7 @@ export function screenModel(screen: ScreenState, context: ModelContext): ScreenM
       return {
         screen,
         newNight: context.trueEnd,
+        ...(context.picture ? { picture: true } : {}),
         stats: {
           playMs: stats?.playMs ?? 0,
           deaths: stats?.deaths ?? 0,

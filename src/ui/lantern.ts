@@ -39,6 +39,22 @@ const OUTLINE = [
 
 const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
 
+const clip = (points: readonly (readonly [number, number])[]): string =>
+  `polygon(${points.map(([x, y]) => `${pct((x - CROP.x) / CROP.w)} ${pct((y - CROP.y) / CROP.h)}`).join(', ')})`;
+
+/**
+ * The whole painted shape, ring and all: cuts the black ground away where the lantern cannot be
+ * screen-blended (the loading screen is a layer of its own).
+ */
+const SILHOUETTE = [
+  [395, 61], [411, 69], [424, 87], [463, 91], [525, 120], [549, 148], [554, 163], [550, 183], [568, 194],
+  [573, 215], [595, 251], [591, 260], [559, 262], [559, 290], [571, 313], [569, 414], [579, 437], [569, 459],
+  [567, 573], [555, 586], [555, 601], [574, 652], [571, 699], [196, 699], [191, 689], [190, 653], [210, 592],
+  [196, 561], [196, 450], [189, 447], [185, 436], [195, 417], [195, 307], [212, 266], [206, 261], [173, 259],
+  [169, 249], [178, 236], [178, 227], [197, 214], [194, 213], [204, 189], [238, 176], [333, 124], [354, 122],
+  [348, 108], [349, 87], [361, 69], [377, 61],
+] as const;
+
 export interface Lantern {
   /** Soot backing and the blended painting, in paint order. */
   elements: HTMLElement[];
@@ -47,11 +63,14 @@ export interface Lantern {
   setGlass(color: number | null): void;
 }
 
-export function createLantern(): Lantern {
+/** The painted lantern with its panes, and the soot that lies under it. */
+export function paintedLantern(): { backing: HTMLElement; element: HTMLElement; painting: HTMLImageElement; cut: string } {
   const element = el('div', 'lantern');
   const backing = el('div', 'lantern-back');
-  backing.style.clipPath = `polygon(${OUTLINE.map(([x, y]) => `${pct((x - CROP.x) / CROP.w)} ${pct((y - CROP.y) / CROP.h)}`).join(', ')})`;
+  backing.style.clipPath = clip(OUTLINE);
   const painting = art('lantern-art', SRC);
+  // The loading screen is waiting on this picture too: ahead of the rest.
+  painting.fetchPriority = 'high';
   painting.addEventListener('error', () => backing.remove());
   Object.assign(painting.style, {
     width: pct(IMAGE / CROP.w),
@@ -72,6 +91,11 @@ export function createLantern(): Lantern {
     });
     element.append(pane);
   }
+  return { backing, element, painting, cut: clip(SILHOUETTE) };
+}
+
+export function createLantern(): Lantern {
+  const { backing, element } = paintedLantern();
 
   const embers = EMBERS.map(([x, y]) => {
     const ember = el('i', 'ember');

@@ -1,9 +1,11 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isLoop, soundFiles, soundUrl } from '../src/audio/files';
 import { attackSound, resolveCues, surfaceAt } from '../src/audio/mapping';
 import { bossBrink, DEATH_CUES, lastBreath, PEAKS } from '../src/audio/moments';
 import { BOSS_HOLD_MS, createMusicDirector, fadeSeconds, HOLD_MS, musicTarget } from '../src/audio/music';
+import { readPack } from '../src/audio/pack';
 import { IN_STEP, LOOPS, SOUNDS } from '../src/audio/sounds';
 import { spatialise } from '../src/audio/spatial';
 import { loopsNear, themeFor } from '../src/audio/themes';
@@ -149,6 +151,7 @@ describe('sound mapping', () => {
       'curfew', 'curfew-final',
     ]);
     expect(cues({ type: 'sound', pos }, { type: 'sound', pos, via: 'p1' })).toEqual(['pipe']);
+    expect(resolveCues([{ type: 'shortcut:opened', id: 'k', pos }] as SimEvent[], view)).toEqual([{ sound: 'shutter', at: pos }]);
     expect(cues({ type: 'zemheri:chill', on: true }, { type: 'zemheri:chill', on: false })).toEqual(['zemheri-chill']);
     const bells = { ...view, level: { bells: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } } as unknown as WorldView;
     const rung = ['a', 'b', 'c'].map((bellId) => ({ type: 'bell:rung', bellId, pos })) as SimEvent[];
@@ -205,21 +208,58 @@ describe('staged moments', () => {
 
 describe('audio assets', () => {
   const dir = resolve(__dirname, '../assets/audio');
+  const names = [...new Set([...Object.values(SOUNDS).flatMap((s) => [...s.files]), ...Object.keys(LOOPS)])];
+  const codecs = ['ogg', 'm4a'] as const;
+  const packOf = (path: string) => {
+    const bytes = readFileSync(path);
+    return readPack(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  };
+  const shipped = (codec: 'ogg' | 'm4a') => dirname(resolve(dir, '..', soundUrl('music-calm', codec)));
 
-  it('has an ogg and an m4a for every entry of the bank', () => {
-    const names = [...Object.values(SOUNDS).flatMap((s) => [...s.files]), ...Object.keys(LOOPS)];
-    for (const name of names) {
-      for (const ext of ['ogg', 'm4a']) expect(existsSync(`${dir}/${name}.${ext}`), `${name}.${ext}`).toBe(true);
+  it('has every entry of the bank in both codecs: a short one in the pack, a loop in its own file', () => {
+    for (const codec of codecs) {
+      const pack = packOf(resolve(dir, '..', soundUrl('dash', codec)));
+      for (const name of names) {
+        if (isLoop(name)) expect(existsSync(resolve(dir, '..', soundUrl(name, codec))), name).toBe(true);
+        else expect(pack.get(name)?.byteLength, `${codec} ${name}`).toBeGreaterThan(200);
+      }
+      // What the pack holds starts like the codec says.
+      const head = Buffer.from(pack.get('dash')!.subarray(0, 8)).toString('latin1');
+      expect(codec === 'ogg' ? head.startsWith('OggS') : head.endsWith('ftyp')).toBe(true);
+      // Nothing is shipped twice or that the bank does not ask for.
+      const short = names.filter((n) => !isLoop(n)).sort();
+      expect([...pack.keys()].sort()).toEqual(short);
+      expect(readdirSync(shipped(codec)).sort()).toEqual(['sfx.kfa', ...names.filter(isLoop).map((n) => `${n}.kfa`)].sort());
     }
   });
 
   it('keeps each loop under 600 KB and the whole bank under 9 MB, and is credited', () => {
-    for (const ext of ['ogg', 'm4a']) {
-      for (const loop of Object.keys(LOOPS)) expect(statSync(`${dir}/${loop}.${ext}`).size, `${loop}.${ext}`).toBeLessThan(600 * 1024);
+    for (const codec of codecs) {
+      for (const loop of Object.keys(LOOPS)) {
+        expect(statSync(resolve(dir, '..', soundUrl(loop, codec))).size, `${codec} ${loop}`).toBeLessThan(600 * 1024);
+      }
       // A player only ever downloads one of the two formats.
-      const bytes = readdirSync(dir).filter((f) => f.endsWith(ext)).reduce((sum, f) => sum + statSync(`${dir}/${f}`).size, 0);
+      const bytes = readdirSync(shipped(codec)).reduce((sum, f) => sum + statSync(`${shipped(codec)}/${f}`).size, 0);
       expect(bytes).toBeLessThan(9 * 1024 * 1024);
     }
     expect(existsSync(`${dir}/CREDITS.md`)).toBe(true);
+  });
+
+  it('gives a sound out of the pack as bytes of its own, and says so when it is not there', async () => {
+    const asked: string[] = [];
+    const read = async (url: string) => {
+      asked.push(url);
+      const bytes = readFileSync(resolve(dir, '..', url));
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    };
+    const encoded = soundFiles(read);
+    const [first, again] = [await encoded('dash', 'ogg'), await encoded('dash', 'ogg')];
+    expect(first).not.toBe(again);
+    expect(new Uint8Array(first)).toEqual(new Uint8Array(again));
+    await encoded('mend', 'ogg');
+    expect(asked).toEqual(['audio/v/sfx.kfa']);
+    await expect(encoded('no-such', 'ogg')).rejects.toThrow();
+    await encoded('amb-fire', 'm4a');
+    expect(asked.at(-1)).toBe('audio/a/amb-fire.kfa');
   });
 });

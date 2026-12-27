@@ -3,53 +3,33 @@
  * the player's choices and the frame loop on top. Every module driven here is injected, so the flow
  * is testable headless.
  */
-import type { AudioEngine, AudioMode } from '../audio';
-import { BOSS_CARD_MS, OPENING, ZONE_MS } from '../content/cinematics';
+import type { AudioMode } from '../audio';
 import { setLocale, t } from '../content/strings';
 import { FixedLoop } from '../core/fixedLoop';
-import type { InputSource } from '../input';
-import type { GameRenderer } from '../render';
 import type { SimEvent } from '../sim/contracts/events';
 import { TICK_MS } from '../sim/contracts/types';
 import { worn } from '../render/characters/looks';
-import type { InputDevice, LedgerTab, ScreenModel, Settings, Ui } from '../ui';
+import type { InputDevice, LedgerTab, ScreenModel, Settings } from '../ui';
 import { createArena } from './arena';
 import { createDeathScene } from './deathScene';
+import type { GameDeps } from './deps';
+import { createFinale, overLamps, withoutLock } from './finale';
 import { leadsOn, walkThrough } from './door';
 import { createMenus } from './menus';
+import { book } from './outcomes';
 import { createPageActions } from './pageActions';
 import { roomName } from './models';
 import { screenModel, type ModelContext } from './screenModel';
-import { createScreenMachine, type ScreenState } from './screenMachine';
-import { Session, type SessionDeps } from './session';
+import { createScreenMachine, KEEPS_MUSIC, TIMED, type ScreenState } from './screenMachine';
+import { Session } from './session';
 import { createSpeech } from './speech';
 import { roomDone, tally } from './tally';
 import { createTelemetry, type TelemetryStore } from './telemetry';
 
+export type { GameDeps } from './deps';
+
 /** At most this many catch-up steps per frame (100 ms). */
 const MAX_STEPS = 6;
-/** Screens that hold the game for a moment and then give way to the room. */
-export const TIMED: Partial<Record<ScreenState, number>> = { opening: OPENING.totalMs, bossCard: BOSS_CARD_MS, zone: ZONE_MS };
-/** Overlays and pictures keep the music of what is behind them. */
-const KEEPS_MUSIC: ReadonlySet<ScreenState> = new Set<ScreenState>([
-  'settings', 'credits', 'hideout', 'opening', 'bossCard', 'zone', 'shades', 'daily',
-]);
-
-export interface GameDeps extends SessionDeps {
-  renderer: GameRenderer;
-  audio: AudioEngine;
-  ui: Ui;
-  input: InputSource;
-  /** Hands a text file to the player. */
-  download(fileName: string, text: string): void;
-  /** Puts text on the clipboard. */
-  copy?(text: string): void;
-  /** Lets the page follow settings (CSS hooks, document language). */
-  applyDocument?(settings: Readonly<Settings>): void;
-  /** Size of the page; without it no words hang over actors. */
-  viewport?(): { width: number; height: number };
-  today?(): Date;
-}
 
 export abstract class GameFlow {
   protected alpha = 0;
@@ -61,6 +41,8 @@ export abstract class GameFlow {
   private zone = { art: '', name: '' };
   /** The ending on screen is the true one: a new night can follow. */
   private trueEnd = false;
+  /** How long the true ending's picture has stood alone; `null` once it has given way. */
+  protected pictureMs: number | null = null;
   protected readonly session: Session;
   protected readonly usedKeys: Set<string>;
   protected readonly telemetry: TelemetryStore;
@@ -69,6 +51,7 @@ export abstract class GameFlow {
   protected readonly pages;
   protected readonly death = createDeathScene();
   protected readonly arena = createArena();
+  protected readonly finale;
   protected readonly loop = new FixedLoop({ stepMs: TICK_MS, maxSteps: MAX_STEPS });
   protected readonly screens = createScreenMachine((next) => this.enter(next));
 
@@ -88,6 +71,7 @@ export abstract class GameFlow {
       begin: (levelId) => this.begin(levelId),
       dress: () => this.dress(),
     });
+    this.finale = createFinale({ ...deps, arena: this.arena, over: overLamps(deps) });
     this.applySettings();
     this.dress();
     deps.ui.show(this.model('title'));
@@ -127,9 +111,23 @@ export abstract class GameFlow {
     this.deps.ui.setAction?.(station ? { key: 'E', label: t(`station.${station}` as 'station.names') } : null);
   }
 
+  /** The last lamp is out: the room closes where the hero stands. */
+  protected closeStory(): void {
+    this.arena.reset();
+    this.session.sim.leaveRoom();
+    this.dispatch(this.session.sim.drainEvents());
+  }
+
+  /** The picture gives way to the names of those who made it. */
+  protected rollCredits(): void {
+    this.pictureMs = null;
+    this.screens.go('credits');
+  }
+
   /** After the steps of a frame: level ups first, then the door. */
   protected settle(): void {
-    if (this.screens.current !== 'playing' || this.arena.waiting) return;
+    // No card breaks into the last scene: the pick waits for the next night.
+    if (this.screens.current !== 'playing' || this.arena.waiting || this.finale.active) return;
     const { session } = this;
     // A card picked after the last door would never be used: straight on.
     const theEnd = session.pendingExit !== null && (session.daily !== null || !leadsOn(session, session.pendingExit));
@@ -150,6 +148,8 @@ export abstract class GameFlow {
     const { session } = this;
     const to = session.pendingExit;
     if (to === null) return;
+    // The door stands open until the district behind it is in; the room waits with the sim.
+    if (!session.daily && this.deps.content.levels.has(to) && this.waitFor(to, () => this.leaveRoom())) return;
     if (session.daily) {
       session.pendingExit = null;
       this.menus.finishDaily();
@@ -161,6 +161,7 @@ export abstract class GameFlow {
     const arrival = walkThrough(session, to, (id) => this.newRun(id, true), () => this.persist());
     if (arrival.kind === 'ending') {
       this.trueEnd = arrival.last;
+      this.pictureMs = arrival.last ? 0 : null;
       this.screens.go('ending');
     } else if (arrival.zone) {
       this.zone = { art: arrival.zone.art, name: t(`zone.${arrival.zone.id}` as 'zone.siginak') };
@@ -168,7 +169,19 @@ export abstract class GameFlow {
     } else this.announce();
   }
 
+  /** `true` while a room's files are still out; `then` follows if the player has not moved on. */
+  private waitFor(levelId: string, then: () => void): boolean {
+    const gate = this.deps.loading;
+    if (!gate || gate.ready(levelId)) return false;
+    const from = this.screens.current;
+    gate.need(levelId, () => {
+      if (this.screens.current === from) then();
+    });
+    return true;
+  }
+
   protected begin(levelId: string): void {
+    if (this.waitFor(levelId, () => this.begin(levelId))) return;
     this.newRun(levelId);
     this.session.running = true;
     this.screens.go('playing');
@@ -206,8 +219,9 @@ export abstract class GameFlow {
 
   protected context(): ModelContext {
     const { content, startLevelId } = this.deps;
-    const { session, menus, device, zone, trueEnd } = this;
-    return { content, startLevelId, session, menus, view: this.view, device, zone, trueEnd };
+    const { session, menus, device, zone, trueEnd, pictureMs } = this;
+    const picture = pictureMs !== null;
+    return { content, startLevelId, session, menus, view: this.view, device, zone, trueEnd, picture };
   }
 
   /** `walkedIn` keeps what the player toggled: a door is not a new start. */
@@ -216,6 +230,8 @@ export abstract class GameFlow {
     this.alpha = 0;
     this.telemetry.newRun();
     this.speech.reset();
+    this.finale.reset();
+    this.pictureMs = null;
     this.arena.reset();
     this.arena.enter(this.view);
     this.loop.reset();
@@ -248,44 +264,25 @@ export abstract class GameFlow {
     const { renderer, audio, ui } = this.deps;
     const { session } = this;
     const view = this.view;
-    renderer.handleEvents(events, view);
-    audio.handleEvents(events, view);
-    ui.handleEvents(events, view);
-    this.telemetry.record(events, view);
-    this.speech.observe(events, view);
-    if (tally(events, view, session, this.usedKeys) > 0) audio.play('secret');
     const run = session.daily ? null : session.save.run;
-    for (const event of events) {
-      switch (event.type) {
-        case 'checkpoint:reached':
-          this.persist();
-          break;
-        case 'room:exit':
-          session.pendingExit = event.to;
-          break;
-        case 'death':
-          if (run && view.actors.some((a) => a.id === event.actorId && a.isBoss)) {
-            const tracks = this.arena.won(event.defId, run.shades[session.levelId]);
-            if (tracks) run.shades[session.levelId] = tracks;
-          }
-          break;
-        case 'player:died': {
-          const killer = view.actors.find((a) => a.id === event.byId);
-          this.death.begin(session.levelId, { id: killer?.id ?? null, pos: { ...(killer?.pos ?? event.pos) } });
-          if (session.daily) session.save.daily!.deaths++;
-          else if (run) {
-            run.stats.deaths++;
-            if (view.actors.some((a) => a.isBoss && a.alive)) {
-              run.shades[session.levelId] = this.arena.fell(run.shades[session.levelId]);
-            }
-          }
-          this.persist();
-          this.screens.go('dead');
-          audio.die(this.death.speed);
-          break;
-        }
-      }
-    }
+    const shown = withoutLock(events);
+    renderer.handleEvents(shown, view);
+    audio.handleEvents(shown, view);
+    ui.handleEvents(shown, view);
+    this.telemetry.record(events, view);
+    this.finale.hear(events, run?.shades, session.levelId);
+    // Nobody has anything to say once the stage is the finale's, not even about the act that opened it.
+    if (this.finale.active) this.speech.reset();
+    else this.speech.observe(events, view);
+    if (tally(events, view, session, this.usedKeys) > 0) audio.play('secret');
+    book(events, view, {
+      session,
+      arena: this.arena,
+      death: this.death,
+      audio,
+      persist: () => this.persist(),
+      fell: () => this.screens.go('dead'),
+    });
   }
 
   protected respawn(): void {
@@ -296,5 +293,4 @@ export abstract class GameFlow {
     this.deps.audio.revive();
     this.announce();
   }
-
 }

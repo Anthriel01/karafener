@@ -103,7 +103,8 @@ export type ScreenModel =
   | { screen: 'credits' }
   | { screen: 'upgrade'; cards: readonly UpgradeCard[] }
   | { screen: 'dead' }
-  | { screen: 'ending'; stats: EndingStats; rooms: readonly RoomSealsModel[]; newNight?: boolean };
+  /** `picture`: the true ending's painting stands alone before anything is read. */
+  | { screen: 'ending'; stats: EndingStats; rooms: readonly RoomSealsModel[]; newNight?: boolean; picture?: boolean };
 
 /** A key hint for what the hero stands next to (a station of the hideout). */
 export interface KeyAction {
@@ -163,6 +164,13 @@ export interface UiCallbacks {
   onNewNight(): void;
 }
 
+export interface LoadingView {
+  /** 0..100. */
+  percent: number;
+  part: 'sounds' | 'characters' | 'city';
+  failed: boolean;
+}
+
 export interface Ui {
   show(model: ScreenModel): void;
   updateHud(view: WorldView, frameMs: number): void;
@@ -178,6 +186,14 @@ export interface Ui {
   setAction?(action: KeyAction | null): void;
   /** The colour of the lantern's glass in the corner; `null` for the plain one. */
   setGlass?(color: number | null): void;
+  /** The last scene: everything in the HUD stands down but a key hint. */
+  setFinale?(on: boolean): void;
+  /** A short light, like a name lighting on the wall, at a point of the page. */
+  glint?(x: number, y: number): void;
   pad?(action: PadAction): void;
+  /** The title menu waits: nothing can be started before the files are in. */
+  hold?(held: boolean): void;
+  /** The lantern that fills while files arrive; `null` takes it away. */
+  loading?(view: LoadingView | null, retry: () => void): void;
   dispose(): void;
 }

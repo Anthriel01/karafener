@@ -216,7 +216,8 @@ describe('each blow has its answer', () => {
     const dash = inReach();
     order(dash, 'canci-wave', ticks(700 + 450));
     dash.press('dash', ticks(1500), { move: { x: 0, z: -1 } });
-    expect(dash.player.hp).toBe(100);
+    // The ring alone: he may well start the next blow before the walk is over.
+    expect(dash.of('hit').filter((e) => e.attackId === 'canci-wave')).toHaveLength(0);
   });
 
   it('listen: hold still', () => {
@@ -286,12 +287,12 @@ describe('phases', () => {
     const rig = fight();
     rig.step();
     for (let i = 0; i < 10; i++) hit(rig, 999);
-    expect(boss(rig).hp).toBeCloseTo(0.66 * c.hp);
+    expect(boss(rig).hp).toBeCloseTo(c.phaseThresholds[0] * c.hp);
     rig.step();
     expect(boss(rig).phase).toBe(1);
   });
 
-  it('quickens the hammer and doubles the wave from 66 %', () => {
+  it('quickens the hammer and doubles the wave from the second act', () => {
     const rig = withHammer();
     toPhase(rig, 1);
     expect(rig.world.hammers[0]!.periodMs).toBeCloseTo(hammer.periodMs * c.hammerPeriodScale);
@@ -303,7 +304,7 @@ describe('phases', () => {
     expect(rig.player.hp).toBe(100 - 2 * c.lightDamage);
   });
 
-  it('breaks the hammer from 30 %, tolls its bells and is deaf for a second', () => {
+  it('breaks the hammer in the last act, tolls its bells and is deaf for a second', () => {
     const rig = withHammer();
     toPhase(rig, 2);
     expect(rig.world.hammers[0]!.broken).toBe(true);

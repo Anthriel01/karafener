@@ -3,9 +3,12 @@
  * each screen. Rooms and screens themselves are in `flow`.
  */
 import type { CosmeticSlot } from '../content/cosmetics';
+import { FINALE_SCENE } from '../content/cinematics';
 import type { ShiftId } from '../content/modifiers';
+import { TICK_MS } from '../sim/contracts/types';
 import type { Settings, UiCallbacks } from '../ui';
-import { GameFlow, TIMED } from './flow';
+import { GameFlow } from './flow';
+import { TIMED } from './screenMachine';
 import { pageAt } from './menus';
 import { routePad } from './padRouting';
 import { HIDEOUT } from './route';
@@ -19,13 +22,13 @@ export class Game extends GameFlow implements UiCallbacks {
   // ---- menu actions ----
 
   onContinue(): void {
-    if (this.screens.current !== 'title') return;
+    if (this.screens.current !== 'title' || this.deps.loading?.busy) return;
     if (!this.canContinue) return this.onNewGame();
     this.begin(this.session.savedRoom());
   }
 
   onNewGame(): void {
-    if (this.screens.current !== 'title') return;
+    if (this.screens.current !== 'title' || this.deps.loading?.busy) return;
     this.session.newRun(this.deps.startLevelId);
     // The first room is built behind the opening, so it is ready when the pictures end.
     this.newRun(this.deps.startLevelId);
@@ -35,12 +38,17 @@ export class Game extends GameFlow implements UiCallbacks {
 
   onNewNight(): void {
     if (this.screens.current !== 'ending' && this.screens.current !== 'title') return;
+    if (this.deps.loading?.busy) return;
     this.session.newNight();
     this.begin(this.deps.startLevelId);
   }
 
   /** Any key, or the end of its time: the picture gives way to the room. */
   onSkipCinematic(): void {
+    if (this.screens.current === 'ending') {
+      if (this.pictureMs !== null && this.pictureMs >= FINALE_SCENE.pictureSkipAfterMs) this.rollCredits();
+      return;
+    }
     if (this.screens.current === 'shades') {
       if (this.arena.skippable) this.endReplay();
       return;
@@ -108,7 +116,12 @@ export class Game extends GameFlow implements UiCallbacks {
     this.session.write();
     this.applySettings();
     // Every word on screen changes with the language.
-    if (settings.language !== language && this.screens.current === 'settings') this.deps.ui.show(this.model('settings'));
+    if (settings.language === language) return;
+    // The station's name is set once, when it comes within reach: set it again.
+    const { station } = this;
+    this.station = null;
+    this.reach(station);
+    if (this.screens.current === 'settings') this.deps.ui.show(this.model('settings'));
   }
 
   onExportTelemetry(): void {
@@ -162,6 +175,10 @@ export class Game extends GameFlow implements UiCallbacks {
     if (screen === 'playing') this.play(frameMs);
     else if (screen === 'dead') this.die(frameMs);
     else if (screen === 'shades') this.replay(frameMs);
+    else if (screen === 'ending' && this.pictureMs !== null) {
+      this.pictureMs += frameMs;
+      if (this.pictureMs >= FINALE_SCENE.pictureMs) this.rollCredits();
+    }
     else if (TIMED[screen] !== undefined) {
       this.cinematicMs += frameMs;
       if (this.cinematicMs >= TIMED[screen]) this.onSkipCinematic();
@@ -169,7 +186,7 @@ export class Game extends GameFlow implements UiCallbacks {
     }
     renderer.render(this.view, this.alpha, frameMs);
     ui.updateHud(this.view, frameMs);
-    if (this.screens.current === 'playing') {
+    if (this.screens.current === 'playing' && !this.finale.active) {
       this.speech.update(frameMs, this.view, this.alpha, this.settings.barks);
     } else ui.updateBarks?.([]);
     audio.update(this.view, this.mode, frameMs);
@@ -184,15 +201,17 @@ export class Game extends GameFlow implements UiCallbacks {
     this.alpha = this.loop.advance(frameMs, () => {
       // A step may have ended the run; the remaining catch-up steps are skipped.
       if (this.screens.current !== 'playing' || session.pendingExit !== null) return;
-      const cmd = input.sample();
+      const cmd = this.finale.aim(input.sample(), this.view);
       session.sim.step(cmd);
       const events = session.sim.drainEvents();
       this.dispatch(events);
       this.arena.sample(this.view);
+      this.finale.listen(cmd, TICK_MS);
       this.reach(session.levelId === HIDEOUT && !session.daily ? pageAt(this.view.player.pos) : null);
       if (cmd.interact && this.station) this.onOpenHideout();
     });
     if (this.screens.current !== 'playing') return;
+    if (this.finale.closes(frameMs, this.view)) this.closeStory();
     if (this.arena.due(frameMs, session.pendingExit !== null)) this.screens.go('shades');
     else this.settle();
   }
@@ -233,7 +252,7 @@ export class Game extends GameFlow implements UiCallbacks {
       ui.setDevice?.(device);
     }
     for (const press of presses) {
-      routePad(press, this.screens.current, {
+      routePad(press, this.pictureMs !== null && this.screens.current === 'ending' ? 'shades' : this.screens.current, {
         pause: () => this.pause(),
         skipDeath: () => this.onSkipDeath(),
         skipPicture: () => this.onSkipCinematic(),
