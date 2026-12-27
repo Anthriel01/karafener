@@ -15,6 +15,8 @@ export interface LightService {
   refresh(world: SimWorld): void;
   /** Cell indices this lamp currently lights (empty when unlit or unknown). */
   footprint(lampId: string): readonly number[];
+  /** Something that cast a shadow is gone: forget the cached layers. */
+  reset?(): void;
 }
 
 /** Owner: sim/nav. */

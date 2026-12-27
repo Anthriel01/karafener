@@ -22,9 +22,10 @@ export class CanciBot extends LateBot {
     super.hear(events, view);
     for (const e of events) {
       if (e.type === 'wave:started') {
-        this.rings.push({ pos: e.pos, at: view.tick, speed: e.speed, radius: e.radius, fail: this.fumbles(0.15) });
+        this.rings.push({ pos: e.pos, at: view.tick, speed: e.speed, radius: e.radius, fail: this.misreads('canci-ring') });
       } else if (e.type === 'boss:mechanic' && e.mechanicId === 'bell-bait') {
-        this.dazedUntil = e.stage === 'start' ? view.tick + 240 : 0;
+        this.dazedUntil = e.stage === 'start' ? view.tick + 600 : 0;
+        if (e.stage === 'start') this.learned('bell');
       }
     }
   }
@@ -60,7 +61,7 @@ export class CanciBot extends LateBot {
   protected override act(view: WorldView, boss: ActorView, cmd: PlayerCommand): void {
     const player = view.player;
     const d = distance(player.pos, boss.pos);
-    if (view.tick < this.dazedUntil) {
+    if (this.noticed(view, 'daze', view.tick < this.dazedUntil)) {
       // Reeling: run in and cut.
       if (d > REACH_M - 0.2) this.walk(view, boss.pos, cmd);
       this.strike(view, boss.pos, cmd);
@@ -79,6 +80,12 @@ export class CanciBot extends LateBot {
         this.walk(view, lamp.pos, cmd, true);
         return;
       }
+    }
+    // Not having thought of the bells, it goes for him while he is between blows.
+    if (!this.knows('bell')) {
+      if (!this.opening(boss)) return;
+      if (d > REACH_M - 0.2) this.walk(view, boss.pos, cmd);
+      return this.strike(view, boss.pos, cmd);
     }
     const bell = this.pickBell(view, boss);
     if (bell) return this.ring(view, boss, bell, cmd);

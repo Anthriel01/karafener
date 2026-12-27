@@ -7,6 +7,7 @@ const mind: BossMind = {
   boss: 'kandilci',
   level: 'yaghane',
   arrival: 6,
+  goals: { lastWick: 0.35, novice: true },
   exploits: EXPLOITS,
   references: REFERENCES,
   create: (c) => new BossBot(c.level, c.content, c.memory, c.style, c.seed),

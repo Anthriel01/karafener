@@ -2,7 +2,7 @@
 import { PLAYER_ID } from '../contracts/types';
 import type { System } from '../contracts/system';
 import type { SimWorld } from '../contracts/world';
-import { claim } from './awards';
+import { claim, claimFoe } from './awards';
 import { clearEchoes, forgetEcho, leaveEcho, trackSafeDark } from './echo';
 import { visitPlaces } from './places';
 import { watchBossMark } from './bossMark';
@@ -22,7 +22,7 @@ function listen(world: SimWorld): void {
   world.events.on('death', ({ actorId }) => {
     const actor = world.actor(actorId);
     if (!actor) return;
-    claim(world, `enemy:${level}:${actor.spawnId}`, actor.def.xp);
+    claimFoe(world, actor);
     if (actor.isBoss) clearEchoes(world);
   });
   world.events.on('lamp:absorbed', ({ lampId, byId }) => {

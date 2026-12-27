@@ -20,6 +20,8 @@ export interface Simulation {
   stateHash(): string;
   /** The shadow seals of this room, as they stand now. */
   roomSeals(): RoomSeals;
+  /** Books the room and emits `room:exit` without the hero walking to the door (the finale). */
+  leaveRoom(): void;
 }
 
 export interface SimulationOptions {

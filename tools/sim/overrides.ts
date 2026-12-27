@@ -4,7 +4,7 @@
  *   boss.<field>            a number on the boss definition (hp, attackGapMs, litDamageMultiplier...)
  *   phase.<n>.at            hp fraction where phase n (2, 3...) starts
  *   mech.<mechanic>.<key>   config of that mechanic, in every phase
- *   light, heavy            damage of the boss's weakest and strongest attacks
+ *   light, heavy            damage of the boss's weakest and strongest damaging attacks
  *   attack.<id>.<field>     one attack
  *   drop.<n>.<attack>=1     takes an attack out of phase n
  *   <group>.<path>          balance: mend.heal, lantern.emberCap, progression.echo.maxStacked
@@ -48,7 +48,8 @@ export function patched(bossId: string, set: Overrides = {}): ContentIndex {
       mechanics: p.mechanics.map((m) => ({ ...m, cfg: { ...(m.cfg as object) } })),
     })),
   };
-  const damages = [...own].map((id) => content.attacks.get(id).damage);
+  // Attacks that do no damage of their own (a bell stroke, a puppet call) are neither.
+  const damages = [...own].map((id) => content.attacks.get(id).damage).filter((d) => d > 0);
   const band = { light: Math.min(...damages), heavy: Math.max(...damages) };
 
   for (const [key, value] of entries) {
@@ -69,6 +70,11 @@ export function patched(bossId: string, set: Overrides = {}): ContentIndex {
       const phase = boss.phases[Number(rest[0]) - 1] as BossDef['phases'][number];
       phase.attacks = phase.attacks.filter((id) => id !== rest[1]);
     } else assign(balance, path, value);
+  }
+
+  // A phase that starts at the last point of life (Hayalî's finale) stays there under a new health.
+  for (const phase of boss.phases) {
+    if (phase.atHpFraction === 1 / shipped.hp) Object.assign(phase, { atHpFraction: 1 / boss.hp });
   }
 
   const registry = new Registry<AttackDef>('attack');

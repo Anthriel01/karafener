@@ -4,6 +4,13 @@ import type { ProgressionBalance } from '../../sim/contracts/balance';
 export const progression: ProgressionBalance = {
   xp: { minutesCap: 6, minutesSpan: 4, decay: 0.88, xpPerMinute: 100, roundTo: 5 },
   cardsPerLevel: 2,
+  // Story order (V1-V3 §1); `app/route` walks the same rooms, and a test holds the two together.
+  rooms: [
+    'gumruk-sokak', 'gumruk-avlu', 'gumruk-esik', 'yaghane', 'siginak',
+    'tuz-rampa', 'tuz-setler', 'tuz-ambar', 'gumruk-vardiya',
+    'dokum-avlu', 'dokum-oluk', 'dokum-potahane', 'canhane',
+    'saray-bahce', 'saray-atolye', 'perde-sahnesi',
+  ],
   maxPowerGain: 0.22,
   powerGainLevels: 12,
   rewards: { lamp: 15, room: 100, secret: 50 }, // provisional

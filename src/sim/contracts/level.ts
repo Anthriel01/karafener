@@ -41,6 +41,8 @@ export interface ScreenDef {
   id: string;
   kind: 'perde' | 'kafes';
   rect: Rect;
+  /** False: the player's blade does not open this cloth (a stage curtain, torn by its own fight). */
+  tearable?: boolean;
 }
 
 /** Copper gutter: a noise near one end comes out of the other. */
@@ -65,6 +67,13 @@ export interface BellDef {
   pos: Vec2;
 }
 
+/** A way opened from its far side: `gate` is one of the room's blockers until the player stands in `trigger`. */
+export interface ShortcutDef {
+  id: string;
+  trigger: Rect;
+  gate: BlockerDef;
+}
+
 export interface LevelDef {
   terrain?: TerrainPatch[];
   id: string;
@@ -75,6 +84,9 @@ export interface LevelDef {
   /** `y` is the floor elevation in metres. */
   floors: { asset: string; rect: Rect; y?: number }[];
   blockers: BlockerDef[];
+  shortcuts?: ShortcutDef[];
+  /** Set only on a run's own copy of a room: the room it was copied from, which is what gets drawn. */
+  room?: LevelDef;
   props: { asset: string; pos: Vec2; y?: number; rot?: number; scale?: number }[];
   /** `type` is a LampDef id; `keeper` is the spawn id responsible for relighting it; `rope`: its rope can be cut for good. */
   lamps: { id: string; type: string; pos: Vec2; keeper?: string; rope?: boolean }[];

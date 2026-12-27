@@ -25,7 +25,7 @@ function cutRopes(world: SimWorld, angleDeg: number): void {
     const d = distance(player.pos, lamp.pos);
     if (d > balance.perception.rope.reachM || !inCone(player.pos, player.facing, angleDeg, lamp.pos)) continue;
     const near = d > SIGHT_SHORT_M ? lerpVec(player.pos, lamp.pos, 1 - SIGHT_SHORT_M / d) : player.pos;
-    if (world.lineOfSight(player.pos, near)) world.cutLamp(lamp.id, PLAYER_ID);
+    if (world.canReach(player.pos, near)) world.cutLamp(lamp.id, PLAYER_ID);
   }
 }
 
@@ -38,7 +38,7 @@ function tearCloth(world: SimWorld, dtMs: number): void {
   const { shape } = world.content.attacks.get(action.id);
   if (shape.kind !== 'arc') return;
   for (const screen of world.screens) {
-    if (screen.torn || screen.kind !== 'perde') continue;
+    if (screen.torn || screen.kind !== 'perde' || screen.tearable === false) continue;
     const near = closestPointOnRect(screen.rect, player.pos);
     const d = distance(player.pos, near);
     if (d > shape.range || (d > 0 && !inCone(player.pos, player.facing, shape.angleDeg, near))) continue;

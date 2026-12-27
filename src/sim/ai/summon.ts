@@ -39,11 +39,13 @@ export function summon(world: SimWorld, lampPos: Readonly<Vec2>, hasKeepers: boo
   const squad = world.state.get(squadKey);
   const defId = world.balance.alarmLadder.summon.def;
   if (squad.summoned || !hasKeepers || !world.content.enemies.has(defId)) return;
-  const calm = (a: ActorState) => a.awareness === 'unaware' || a.awareness === 'uneasy';
+  // One already caught up in a chase or a search is not called off it; the next swallow asks again.
+  const free = (a: ActorState) => a.awareness === 'unaware' || a.awareness === 'uneasy' || a.awareness === 'suspicious';
   const bearer = world.actors.find((a) => a.alive && a.defId === defId);
   if (bearer) {
+    if (!free(bearer)) return;
     squad.summoned = true;
-    if (calm(bearer)) send(world, bearer, lampPos);
+    send(world, bearer, lampPos);
     return;
   }
   const pos = door(world);

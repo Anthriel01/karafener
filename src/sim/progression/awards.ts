@@ -1,5 +1,6 @@
 /** One-time XP by claim id, level ups and the card offer that comes with them. */
 import { MAX_LEVEL } from '../contracts/profile';
+import type { ActorState } from '../contracts/state';
 import type { SimWorld } from '../contracts/world';
 import { recordOf } from './record';
 import { xpToNext } from './xp';
@@ -18,7 +19,10 @@ export function canTake(world: SimWorld, id: string): boolean {
 /** A card waits until the room its rule first shows in has been entered or crossed. */
 function inPlay(world: SimWorld, id: string): boolean {
   const from = world.content.upgrades.get(id).fromLevelId;
-  return !from || world.level.id === from || recordOf(world).claimed.has(`room:${from}`);
+  if (!from || world.level.id === from || recordOf(world).claimed.has(`room:${from}`)) return true;
+  const { rooms } = world.balance.progression;
+  const start = rooms.indexOf(from);
+  return start >= 0 && rooms.indexOf(world.level.id) > start;
 }
 
 /**
@@ -51,6 +55,16 @@ function gain(world: SimWorld, amount: number): void {
     const rolled = offerCards(world);
     world.emit('level:up', { level: player.level, choices: rolled ? [...player.pendingUpgradeChoices] : [] });
   }
+}
+
+/**
+ * What one of the room's own people is worth, taken down or slipped past. Those who come later (the
+ * alarm's bearer, a boss's puppets) pay nothing, so no noise and no fight can be farmed.
+ */
+export function claimFoe(world: SimWorld, actor: ActorState): void {
+  const { level } = world;
+  if (!level.spawns.some((s) => s.id === actor.spawnId)) return;
+  claim(world, `enemy:${level.id}:${actor.spawnId}`, actor.def.xp);
 }
 
 /** Pays `amount` once ever for this claim id. */

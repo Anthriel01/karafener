@@ -86,5 +86,6 @@ export function watchLamps(world: SimWorld): void {
     });
   });
   world.events.on('lamp:relit', (e) => removeLampJobs(world, e.lampId));
-  world.events.on('lamp:cut', (e) => removeLampJobs(world, e.lampId));
+  // Whoever is already on the way to a swallowed lamp still comes to look, rope or no rope.
+  world.events.on('lamp:cut', (e) => e.wasLit && removeLampJobs(world, e.lampId));
 }

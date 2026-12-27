@@ -1,4 +1,5 @@
 import type { PlayerProfile } from '../contracts/profile';
+import { shortcutKey } from '../contracts/shortcuts';
 import type { ProgressionService } from '../contracts/services';
 import { canTake, offerCards } from './awards';
 import { recordOf } from './record';
@@ -56,6 +57,7 @@ export function createProgressionService(): ProgressionService {
         upgrades: [...world.player.upgrades],
         pendingUpgradeChoices: [...world.player.pendingUpgradeChoices],
         claimedXp: [...record.claimed],
+        shortcuts: [...new Set([...world.profile.shortcuts, ...world.state.get(shortcutKey).opened])],
         secrets: [...record.secrets],
         echoes: record.echoes,
         checkpoint: record.checkpoint,

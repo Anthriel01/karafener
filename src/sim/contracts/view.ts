@@ -196,6 +196,7 @@ export interface ScreenView {
   /** `perde` cloth (a dagger tears it), `kafes` lattice. */
   readonly kind: 'perde' | 'kafes';
   readonly rect: Readonly<Rect>;
+  readonly tearable?: boolean;
   /** Cut open: no longer stops anything. */
   readonly torn: boolean;
 }

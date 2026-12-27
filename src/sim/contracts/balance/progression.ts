@@ -3,6 +3,8 @@ export interface ProgressionBalance {
   /** minutes(n) = minutesCap - minutesSpan * decay^(n-1); XP(n) = xpPerMinute * minutes(n). */
   xp: { minutesCap: number; minutesSpan: number; decay: number; xpPerMinute: number; roundTo: number };
   cardsPerLevel: number;
+  /** The rooms in story order, each once: what a run has reached is judged by this. */
+  rooms: readonly string[];
   /** Upper bound of raw power gained from cards by `powerGainLevels`. */
   maxPowerGain: number;
   powerGainLevels: number;

@@ -9,6 +9,7 @@ import type { System } from '../contracts/system';
 import type { ActorState, PlayerState, ProjectileState } from '../contracts/state';
 import { PLAYER_ID, type EntityId } from '../contracts/types';
 import type { SimWorld } from '../contracts/world';
+import { screensBetween } from '../world/screens';
 import { bodyContact, wallContact } from './flight';
 
 interface Payload {
@@ -154,7 +155,11 @@ function splash(world: SimWorld, projectile: ProjectileState, payload: Payload, 
 /** Cuts the first hung lamp the bolt passed this step. */
 function cutRope(world: SimWorld, from: Vec2, to: Vec2): boolean {
   const reach = world.balance.perception.rope.arrowM;
-  const hung = world.lamps.find((l) => l.rope && !l.cut && segmentDistance(l.pos, from, to) <= reach);
+  // Bars between the bolt and the rope keep the one from the other, however close they hang.
+  const barred = (lamp: Vec2) => screensBetween(world.screens, from, lamp).some((s) => s.kind === 'kafes');
+  const hung = world.lamps.find(
+    (l) => l.rope && !l.cut && segmentDistance(l.pos, from, to) <= reach && !barred(l.pos),
+  );
   return hung !== undefined && world.cutLamp(hung.id, PLAYER_ID);
 }
 

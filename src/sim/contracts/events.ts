@@ -17,7 +17,8 @@ export interface SimEventMap {
   'lamp:absorbed': { lampId: string; pos: Vec2; byId: EntityId };
   'lamp:relit': { lampId: string; pos: Vec2; byId: EntityId | null };
   /** The rope was cut: the lamp has fallen and stays out. */
-  'lamp:cut': { lampId: string; pos: Vec2; byId: EntityId };
+  /** `wasLit`: it was burning when it fell, so nobody had yet been sent to it. */
+  'lamp:cut': { lampId: string; pos: Vec2; byId: EntityId; wasLit: boolean };
   'screen:torn': { screenId: string; pos: Vec2; byId: EntityId };
   /** A guard registered that a lamp went out. */
   'lamp:noticed': { lampId: string; actorId: EntityId; pos: Vec2 };

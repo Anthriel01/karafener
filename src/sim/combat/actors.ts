@@ -16,7 +16,7 @@ export function updateActor(world: SimWorld, actor: ActorState, dtMs: number): v
   const request = actor.intent.attack;
   actor.intent.attack = null;
   // A shade that came apart takes its swing with it.
-  if (actor.dissolved) {
+  if (actor.dissolved && actor.alive) {
     state.swing = null;
     state.reaction = null;
     actor.action = null;

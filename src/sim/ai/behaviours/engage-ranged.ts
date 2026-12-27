@@ -7,6 +7,7 @@ import { distance, normalize, type Vec2 } from '../../../core/math';
 import { defineStateKey } from '../../../core/stateBag';
 import type { AiContext, Behaviour } from '../../contracts/behaviour';
 import { sensesKey } from '../../contracts/senses';
+import { screensBetween } from '../../world/screens';
 import { chooseAttack, requestAttack } from '../attack';
 import { isBusy, lookAround, moveTo, stop, turnToPoint } from '../steer';
 import { hasToken } from '../tokens';
@@ -69,6 +70,11 @@ const engageRanged: Behaviour = {
       state.lookMs += ctx.dtMs;
       stop(ctx);
       lookAround(ctx, trace ? facingTo(self.pos, trace) : self.facing, state.lookMs);
+      return;
+    }
+    // Seen through a lattice is not a shot: a bolt only rings off the bars, so walk round them.
+    if (screensBetween(world.screens, self.pos, player).some((s) => s.kind === 'kafes')) {
+      moveTo(ctx, player, ctx.def.speeds.investigate, { alert: true });
       return;
     }
     const dist = distance(self.pos, player);

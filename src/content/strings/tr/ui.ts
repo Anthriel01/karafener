@@ -22,6 +22,12 @@ export default {
   'menu.daily': ['Aynı Gece', 'Title menu: the daily room', 16],
   'menu.newNight': ['Yeni gece', 'Ending and title menu: start the story again, keeping the level', 16],
 
+  'loading.sounds': ['Sesler yükleniyor', 'Loading screen: the line under the lantern while sounds arrive', 28],
+  'loading.characters': ['Karakterler yükleniyor', 'Loading screen: while character models arrive', 28],
+  'loading.city': ['Şehir yükleniyor', 'Loading screen: while the district is brought in and built', 28],
+  'loading.failed': ['Yüklenemedi', 'Loading screen: a file did not arrive', 28],
+  'loading.retry': ['Tekrar dene', 'Loading screen: button after a failure', 16],
+
   'zone.siginak': ['Sığınak', 'District name over its picture', 20],
   'zone.tuzhane': ['Tuzhane', 'District name over its picture: the salt works', 20],
   'zone.dokumhane': ['Dökümhane', 'District name over its picture: the foundry', 20],

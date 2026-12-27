@@ -7,6 +7,7 @@ const mind: BossMind = {
   level: 'perde-sahnesi',
   arrival: 12,
   lastWick: 2,
+  goals: { median: [4, 6] },
   exploits: [],
   references: [],
   create: (c) => new HayaliBot(c.level, c.content, c.memory, c.seed),

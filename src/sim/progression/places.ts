@@ -3,7 +3,7 @@ import { rectContains } from '../../core/geometry';
 import { clone, distance } from '../../core/math';
 import type { PlayerCommand } from '../contracts/input';
 import type { SimWorld } from '../contracts/world';
-import { claim } from './awards';
+import { claim, claimFoe } from './awards';
 import { recordOf } from './record';
 import { stampSeals } from './seals';
 
@@ -33,10 +33,9 @@ function search(world: SimWorld): void {
   }
 }
 
-function leave(world: SimWorld): void {
+function leave(world: SimWorld, index = world.level.exits.findIndex((e) => rectContains(e.rect, world.player.pos))): void {
   const record = recordOf(world);
-  const { level, player, content, balance } = world;
-  const index = level.exits.findIndex((exit) => rectContains(exit.rect, player.pos));
+  const { level, content, balance } = world;
   const exit = level.exits[index];
   if (!exit) return;
   if (exit.requires === 'boss' && world.actors.some((a) => a.isBoss && a.alive)) return;
@@ -44,7 +43,7 @@ function leave(world: SimWorld): void {
 
   // Slipping past pays exactly what a takedown would have.
   for (const actor of world.actors) {
-    if (actor.alive && !actor.isBoss) claim(world, `enemy:${level.id}:${actor.spawnId}`, actor.def.xp);
+    if (actor.alive && !actor.isBoss) claimFoe(world, actor);
   }
   const { roomXp, rewards } = balance.progression;
   claim(world, `room:${level.id}`, roomXp[level.id] ?? rewards.room);
@@ -56,6 +55,11 @@ function leave(world: SimWorld): void {
   }
   stampSeals(world);
   world.emit('room:exit', { exitIndex: index, to: exit.to });
+}
+
+/** The room is left from where the hero stands: the story ends without a walk to the door. */
+export function leaveNow(world: SimWorld): void {
+  if (world.player.alive && !recordOf(world).exited) leave(world, 0);
 }
 
 export function visitPlaces(world: SimWorld, cmd: PlayerCommand): void {

@@ -10,7 +10,8 @@ export default {
     screen('perde', 'orta', 10.45, 8.9, 3.1, 0.2),
     screen('perde', 'sol', 5.5, 8.9, 4.95, 0.2),
     screen('perde', 'sag', 13.55, 8.9, 4.95, 0.2),
-  ],
+    // The stage cloth is the fight itself: only its master tears it.
+  ].map((cloth) => ({ ...cloth, tearable: false })),
   props: [prop('jar', 0.85, 0.9), prop('jar', 23.15, 0.9), prop('rope', 1, 16.5), prop('rope', 23, 16.5)],
   lamps: [
     lamp('on-sol', 8.45, 12.6), lamp('on-sag', 15.55, 12.6),

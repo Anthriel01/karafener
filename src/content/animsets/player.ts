@@ -16,7 +16,8 @@ const player: CharacterAnimSet = {
     'dagger-1': swing('Melee_1H_Attack_Slice_Diagonal', { start: 0.2, end: 0.95 }),
     'dagger-2': swing('Melee_1H_Attack_Slice_Horizontal', { start: 0.05, end: 0.72, hold: 0.55 }),
     'dagger-3': swing('Melee_1H_Attack_Jump_Chop', { start: 0.08, end: 0.95, lift: 0.45, fadeMs: 70 }),
-    takedown: swing('Melee_1H_Attack_Stab', { start: 0.05, end: 0.7, hold: 0.5 }),
+    // Low and still under the hands: the arms and legs are placed against the victim (takedownGrip).
+    takedown: once('Sneaking', { start: 0.02, fadeMs: 40 }),
     draw: once('Ranged_Bow_Draw', { layer: 'upper', fadeMs: 110 }),
     aim: loop('Ranged_Bow_Aiming_Idle', { layer: 'upper', fadeMs: 90 }),
     release: once('Ranged_Bow_Release', { layer: 'upper', fadeMs: 40, rate: 2.2, end: 0.6 }),

@@ -20,8 +20,9 @@ const kandilci: CharacterAnimSet = {
     /** Double lash: a quick flat cut, then the late overhead one. */
     'kandilci-whip-lead': sweep,
     'kandilci-whip': slam,
-    'kandilci-oil': swing('Throw', { start: 0.05, hold: 0.55, fadeMs: 120 }),
-    'kandilci-lantern': swing('Throw', { start: 0.05, hold: 0.75 }),
+    /** Down on the haunches for the oil; upright for the lantern. The arms are choreographed. */
+    'kandilci-oil': once('Crouching', { start: 0.02, fadeMs: 160 }),
+    'kandilci-lantern': loop('Melee_2H_Idle', { fadeMs: 120, rate: 0.5 }),
     /** Ember ring: the butt of the pole driven into the floor. */
     'kandilci-ember': slam,
     /** Loses the trace and swings wide and slow where it last was. */

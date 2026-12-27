@@ -4,7 +4,7 @@
  * reacts (projectiles, light), then perception judges the result, then progression books it.
  */
 import { createAbilitySystem } from './abilities';
-import { createAiSystem, createAlertService } from './ai';
+import { createAiSystem, createAlertService, createShadeSystem } from './ai';
 import { createBossSystem } from './bosses';
 import { createCombatSystem } from './combat';
 import { emptyCommand } from './contracts/input';
@@ -19,8 +19,10 @@ import { createMovementSystem } from './movement';
 import { createNavService } from './nav';
 import { createPerceptionSystem } from './perception';
 import { createProgressionService, createProgressionSystem, roomSeals } from './progression';
+import { leaveNow } from './progression/places';
 import { createProjectileSystem } from './projectiles';
 import { createScreenSystem } from './screens';
+import { createShortcutSystem, runRoom } from './shortcuts';
 import { createSoundSystem } from './sound';
 import { createTensionSystem } from './tension';
 import { createZemheriSystem } from './zemheri';
@@ -39,7 +41,9 @@ export function createSystems(): System[] {
     createSoundSystem(),
     createZemheriSystem(),
     createScreenSystem(),
+    createShortcutSystem(),
     createLightSystem(),
+    createShadeSystem(),
     createLawSystem(),
     createPerceptionSystem(),
     createTensionSystem(),
@@ -48,18 +52,20 @@ export function createSystems(): System[] {
 }
 
 export function createSimulation(options: SimulationOptions): Simulation {
-  const { level, content } = options;
+  const { content } = options;
+  const level = runRoom(options.level);
   const services: SimServices = {
     light: createLightService(level, content.balance),
     nav: createNavService(level),
     alert: createAlertService(),
     progression: createProgressionService(),
   };
-  const world = new World(options, services);
+  const world = new World({ ...options, level }, services);
   const systems = createSystems();
   for (const system of systems) system.init?.(world);
   // Bodies stand in their light before the first tick, too.
   createLightSystem().update(world, emptyCommand(), 0);
+  createShadeSystem().update(world, emptyCommand(), 0);
 
   return {
     view: world,
@@ -72,5 +78,6 @@ export function createSimulation(options: SimulationOptions): Simulation {
     snapshotProfile: () => services.progression.snapshotProfile(world),
     stateHash: () => hashWorld(world),
     roomSeals: () => roomSeals(world),
+    leaveRoom: () => leaveNow(world),
   };
 }

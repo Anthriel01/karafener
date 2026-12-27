@@ -36,7 +36,7 @@ function choose(ctx: BossContext, cfg: PuppetCfg): void {
 
 function sew(ctx: BossContext, cfg: PuppetCfg, pos: Vec2): void {
   const { self, world } = ctx;
-  // A slot's name is used again: its experience is claimed once, so puppets cannot be farmed.
+  // A slot's name is used again. None of them is one of the room's own, so none pays experience.
   let slot = 1;
   const name = () => `${self.spawnId}-puppet-${slot}`;
   while (world.actors.some((a) => a.alive && a.spawnId === name())) slot += 1;

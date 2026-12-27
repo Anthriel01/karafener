@@ -12,11 +12,13 @@ import type { ActorView, WorldView } from '../../src/sim/contracts/view';
 import { createNavService } from '../../src/sim/nav';
 import { createGeo, dirTo, PLAYER_RADIUS, rotate, type Geo } from './geo';
 import { Hands } from './hands';
-import type { Memory } from './mind';
+import { hitChance, type Memory, type ProfileId } from './mind';
 import { ThreatReader, type Threat } from './threats';
 
 export const REACH_M = 1.9;
 const PRESS_EVERY = 7;
+/** The room's lesson, seen for the first time: who thinks of it (as with swallowing a burning Kandilci). */
+const THINKS_OF_IT: Record<ProfileId, number> = { novice: 0.4, average: 0.7, expert: 0.95 };
 
 export abstract class LateBot {
   protected readonly geo: Geo;
@@ -25,6 +27,10 @@ export abstract class LateBot {
   private readonly threats: ThreatReader;
   private readonly nav;
   private hesitateUntil = 0;
+  private greedUntil = 0;
+  private lastThreat: Threat | null = null;
+  private insight: boolean | null = null;
+  private readonly since = new Map<string, number>();
 
   constructor(
     protected readonly level: LevelDef,
@@ -49,7 +55,9 @@ export abstract class LateBot {
     const boss = view.actors.find((a) => a.isBoss);
     if (!boss || !view.player.alive) return cmd;
     cmd.aim = { ...boss.pos };
-    for (const threat of this.threats.read(view, boss)) {
+    const threats = this.threats.read(view, boss);
+    this.greed(view, threats);
+    for (const threat of view.tick < this.greedUntil ? [] : threats) {
       if (threat.fail) continue;
       if (this.defend(view, boss, threat, cmd)) return cmd;
     }
@@ -64,6 +72,47 @@ export abstract class LateBot {
     }
     if (view.tick >= this.hesitateUntil) this.act(view, boss, cmd);
     return cmd;
+  }
+
+  /** Sometimes the combo already going matters more than the telegraph. */
+  private greed(view: WorldView, threats: Threat[]): void {
+    const newest = threats[0] ?? null;
+    if (newest && newest !== this.lastThreat) {
+      const swinging = view.player.action?.id.startsWith('dagger');
+      if (swinging && this.rng.next() < this.memory.profile.greed) this.greedUntil = view.tick + 18;
+    }
+    this.lastThreat = newest;
+  }
+
+  /** A tell that is not a swing (a ring, a shadow): got wrong as often as an attack seen as many times. */
+  protected misreads(id: string): boolean {
+    const fail = this.rng.next() < hitChance(this.memory, id);
+    this.memory.seen.set(id, (this.memory.seen.get(id) ?? 0) + 1);
+    return fail;
+  }
+
+  /**
+   * Whether this attempt goes about it the right way. A player who has not found the trick yet
+   * rolls again each attempt; once used (`learned`), it is remembered.
+   */
+  protected knows(trick: string): boolean {
+    this.insight ??= (this.memory.seen.get(trick) ?? 0) > 0 || this.rng.next() < THINKS_OF_IT[this.memory.profile.id];
+    return this.insight;
+  }
+
+  protected learned(trick: string): void {
+    this.memory.seen.set(trick, 1);
+  }
+
+  /** An opening that is on screen is acted on only a reaction time after it appears. */
+  protected noticed(view: WorldView, what: string, showing: boolean): boolean {
+    if (!showing) {
+      this.since.delete(what);
+      return false;
+    }
+    const first = this.since.get(what) ?? view.tick;
+    this.since.set(what, first);
+    return ((view.tick - first) * 1000) / 60 >= this.memory.profile.reactionMs;
   }
 
   /** The tell of one of this boss's own attacks. True when the command is spent on it. */

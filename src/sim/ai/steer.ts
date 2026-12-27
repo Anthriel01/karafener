@@ -28,7 +28,9 @@ export function stop(ctx: AiContext): void {
 export function turnTo(ctx: AiContext, angle: number, alert = false): boolean {
   const ai = ctx.world.balance.perception.ai;
   const own = ctx.def.turnAlertDeg;
-  const rate = !alert ? ai.turnCalm : own === undefined ? ai.turnAlert : own * DEG2RAD;
+  const usual = alert ? ai.turnAlert : ai.turnCalm;
+  // A heavy body's limit holds in every mood, not only in a fight.
+  const rate = own === undefined ? usual : Math.min(usual, own * DEG2RAD);
   const next = approachAngle(ctx.self.facing, angle, rate * seconds(ctx));
   ctx.self.intent.face = next;
   return Math.abs(angleDiff(next, angle)) < 0.1;

@@ -1,6 +1,7 @@
 /**
- * Owner: engineer L. Starting values from V1-V3-CONTENT §4-5. Boss health and damage are raised from
- * them (Çancı 1100, 18/34; Hayalî 1200, 18/34) after `tools/sim/late.ts`: a first pass for F to finish.
+ * Çancı and Hayalî start from V1-V3-CONTENT §4-5 (mechanics: engineer L); health, damage, pace and
+ * windows are F's, tuned with `npm run sim` (docs/BALANCE.md). No blow passes 24 light / 46 heavy:
+ * the difficulty is in the pace and the openings, not in being killed by two hits.
  */
 import type { LateBalance } from '../../sim/contracts/balance';
 
@@ -31,16 +32,16 @@ export const late: LateBalance = {
   canci: {
     hp: 1700,
     radius: 0.7,
-    lightDamage: 30,
-    heavyDamage: 56,
+    lightDamage: 24,
+    heavyDamage: 46,
     armorMultiplier: 0.25,
     arrowDamageMultiplier: 0.2,
-    attackGapMs: 500,
+    attackGapMs: 200,
     ears: { footstep: 9, dash: 5, arrow: 12, combat: 6, lamp: 12 },
     sneakHearM: 1.6,
     forgetMs: 3500,
     listenEveryMs: 5000,
-    windowMs: 4000,
+    windowMs: 3000,
     firstDaggerMultiplier: 2,
     bellCrackMs: 20_000,
     bellRushSpeed: 4.5,
@@ -55,28 +56,28 @@ export const late: LateBalance = {
     hammerPeriodScale: 0.66,
     tollEveryMs: 9000,
     deafMs: 1000,
-    phaseThresholds: [0.66, 0.3],
+    phaseThresholds: [0.75, 0.45],
   },
   hayali: {
-    hp: 2000,
+    hp: 1850,
     radius: 0.55,
-    lightDamage: 34,
-    heavyDamage: 62,
+    lightDamage: 24,
+    heavyDamage: 46,
     armorMultiplier: 0.25,
     arrowDamageMultiplier: 0.2,
-    attackGapMs: 250,
+    attackGapMs: 150,
     shadowDelayMs: [3000, 2000, 0],
-    shadowDamage: 30,
+    shadowDamage: 24,
     shadowReachM: 1.5,
     shadowArcDeg: 110,
-    windowMs: 4500,
+    windowMs: 2000,
     firstDaggerMultiplier: 2,
     veilMs: 4000,
     nearMs: 8000,
     standM: 2.8,
     relightEveryMs: 6000,
     swallowNearM: 3.5,
-    swallowCooldownMs: 8000,
+    swallowCooldownMs: 4000,
     puppets: 2,
     puppetEveryMs: 13_000,
     puppetAsideM: 3,

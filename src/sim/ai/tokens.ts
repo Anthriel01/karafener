@@ -5,7 +5,9 @@ import type { ActorState } from '../contracts/state';
 import type { SimWorld } from '../contracts/world';
 import { brainOf, squadKey } from './state';
 
-const fights = (a: ActorState): boolean => a.alive && !a.dissolved && !a.isBoss && a.awareness === 'alerted' && a.def.attacks.length > 0;
+/** Somebody away for a flame has no hand to strike with: the turn goes to another. */
+const fights = (a: ActorState): boolean =>
+  a.alive && !a.dissolved && !a.isBoss && a.awareness === 'alerted' && a.def.attacks.length > 0 && brainOf(a).behaviour !== 'relamp';
 
 const isStriking = (a: ActorState): boolean => !!a.action && a.def.attacks.includes(a.action.id);
 

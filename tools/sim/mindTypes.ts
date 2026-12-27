@@ -33,6 +33,15 @@ export interface BossMind {
   arrival: number;
   /** First phase index that counts as the last wick; default: the boss's last phase. */
   lastWick?: number;
+  /** Targets that are this boss's own; the rest are the same for every boss (tools/sim.ts). */
+  goals?: {
+    /** Attempts the average player needs; default 3-5. */
+    median?: readonly [number, number];
+    /** Share of the average player's losses that must reach the last wick. */
+    lastWick?: number;
+    /** Hold the novice's >12 attempts under the cap. */
+    novice?: boolean;
+  };
   /** Degenerate styles that must not win. Empty while the bot knows only one way to play. */
   exploits: readonly Style[];
   /** Ordinary styles shown beside the exploits for scale. */

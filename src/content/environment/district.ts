@@ -221,11 +221,17 @@ export function district(level: LevelDef) {
     waterfront(absolute, rng, level);
     oldTown(absolute, rng, level);
   }
-  for (const b of level.blockers) {
+  // A shortcut's gate is drawn whether or not it still stands, its doors by name so that they can open.
+  const shut = new Set(level.blockers);
+  for (const b of [...level.blockers, ...(level.shortcuts ?? []).map(s => s.gate).filter(g => !shut.has(g))]) {
     if (!b.skin) continue;
     const fill = skins[b.skin];
     if (!fill) throw new Error('Unknown skin ' + b.skin);
-    fill(place, rng, b.rect, b.height);
+    const gate = level.shortcuts?.find(s => s.gate === b);
+    let leaf = 0;
+    const into: Place = !gate ? place : (asset, x, z, y, opts) =>
+      place(asset, x, z, y, asset === 'shutterDoor' ? { ...opts, node: `gate/${gate.id}/${leaf++}` } : opts);
+    fill(into, rng, b.rect, b.height);
   }
   for (const { asset, pos, y = 0, rot, scale } of level.props) {
     if (!isAsset(asset)) throw new Error('Unknown asset ' + asset);

@@ -11,12 +11,12 @@ import type { SimWorld } from '../contracts/world';
 import { watchLamps } from './alarm';
 import { behaviours } from './behaviourRegistry';
 import { carryHandlamps } from './handlamp';
-import { updateShades } from './shade';
 import { updateStaves, watchStaves } from './staff';
 import { brainOf } from './state';
 import { assignTokens } from './tokens';
 
 export { createAlertService } from './alarm';
+export { createShadeSystem } from './shade';
 
 /** Extra room bodies try to keep, and how hard they push for it (1/s). */
 const SPACE_M = 0.15;
@@ -113,7 +113,6 @@ export function createAiSystem(): System {
     },
     update(world, _cmd, dtMs) {
       carryHandlamps(world);
-      updateShades(world, dtMs);
       assignTokens(world);
       for (const actor of world.actors) {
         const ctx = context(world, actor, dtMs);

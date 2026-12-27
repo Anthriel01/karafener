@@ -156,11 +156,12 @@ export class World implements SimWorld {
   cutLamp(lampId: string, byId: EntityId): boolean {
     const lamp = this.lamp(lampId);
     if (!lamp?.rope || lamp.cut) return false;
+    const wasLit = lamp.lit;
     lamp.lit = false;
     lamp.cut = true;
     lamp.wicks = 0;
     lamp.relightProgress = 0;
-    this.emit('lamp:cut', { lampId, pos: clone(lamp.pos), byId });
+    this.emit('lamp:cut', { lampId, pos: clone(lamp.pos), byId, wasLit });
     const quiet = byId === PLAYER_ID ? this.player.stats.ropeNoiseMultiplier : 1;
     this.makeNoise(lamp.pos, this.balance.perception.rope.noiseM * quiet, byId, 'lamp');
     return true;

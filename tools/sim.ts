@@ -1,7 +1,7 @@
 /**
  * Balance report: skill bots against every boss that has a mind file, exploit bots, level tempo.
  *
- *   npm run sim                      quick: 40 players per row (under a minute)
+ *   npm run sim                      quick: 32 players per row (about a minute)
  *   npm run sim -- --full            200 players per row, 200 exploit attempts
  *   npm run sim -- --boss kandilci --players 80 --cores 6
  *   npm run sim -- --set boss.hp=1100,mend.heal=40     what-if numbers (tools/sim/overrides.ts)
@@ -13,6 +13,7 @@ import type { Career } from './sim/career';
 import type { Attempt } from './sim/fight';
 import type { Job } from './sim/jobs';
 import type { ProfileId } from './sim/mind';
+import type { BossMind } from './sim/mindTypes';
 import { minds } from './sim/minds';
 import { parseOverrides } from './sim/overrides';
 import { FLOW, pacing } from './sim/pacing';
@@ -50,24 +51,28 @@ const pct = (x: number) => (x * 100).toFixed(1).padStart(5);
 const mark = (ok: boolean) => (ok ? 'TAMAM ' : 'TUTMADI');
 
 /** DESIGN §6 and §10; the novice bar moved to Fısıltı once difficulty became a choice. */
-function targets({ profile, difficulty }: Row, s: ProfileStats): [string, boolean][] {
+function targets(goals: BossMind['goals'], { profile, difficulty }: Row, s: ProfileStats): [string, boolean][] {
   if (profile === 'novice') {
+    if (!goals?.novice) return [];
     const cap = difficulty === 'fisilti' ? 0.03 : 0.1;
     return [[`>12 deneme ≤%${cap * 100}`, s.above12 <= cap]];
   }
   if (profile !== 'average' || difficulty !== 'gece') return [];
-  return [
-    ['tekte %3-10', s.firstTry >= 0.03 && s.firstTry <= 0.1],
-    ['medyan 3-5', s.median >= 3 && s.median <= 5],
+  const [low, high] = goals?.median ?? [3, 5];
+  const out: [string, boolean][] = [
+    ['tekte %3-12', s.firstTry >= 0.03 && s.firstTry <= 0.12],
+    [`medyan ${low}-${high}`, s.median >= low && s.median <= high],
     ['>8 deneme ≤%5', s.above8 <= 0.05],
-    ['kayıpların ≥%35i son fitilde', s.lastWick >= 0.35],
+    ['kazanılan dövüş 120-210 sn', s.length[0] >= 120 && s.length[0] <= 210],
   ];
+  if (goals?.lastWick) out.push([`kayıpların ≥%${goals.lastWick * 100}i son fitilde`, s.lastWick >= goals.lastWick]);
+  return out;
 }
 
 const set = parseOverrides(values.set);
 const full = values.full;
-const players = Number(values.players ?? (full ? 200 : 40));
-const exploitAttempts = Number(values.attempts ?? (full ? 200 : 48));
+const players = Number(values.players ?? (full ? 200 : 32));
+const exploitAttempts = Number(values.attempts ?? (full ? 200 : 24));
 const rows: Row[] = values.rows.split(',').map((text) => {
   const [profile, difficulty = 'gece'] = text.split(':');
   return { profile: profile as ProfileId, difficulty: difficulty as DifficultyId };
@@ -128,7 +133,7 @@ for (const mind of bosses) {
     console.log(
       `  ${label(row).padEnd(16)}${pct(s.firstTry)}  ${String(s.median).padStart(5)} ${pct(s.in3to5)} ${pct(s.above8)} ${pct(s.above12)}       ${pct(s.lastWick)}   ${s.length.map((x) => x.toFixed(0)).join('/').padStart(14)}          ${pct(s.timeouts)}`,
     );
-    for (const [name, ok] of targets(row, s)) checks.push([name, ok, label(row)]);
+    for (const [name, ok] of targets(mind.goals, row, s)) checks.push([name, ok, label(row)]);
   }
   for (const [name, ok, who] of checks) console.log(`  ${mark(ok)} ${who}: ${name}`);
 

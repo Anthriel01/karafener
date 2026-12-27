@@ -8,7 +8,7 @@ export function trackSafeDark(world: SimWorld): void {
   const { player, balance } = world;
   if (!player.alive || player.band !== 0) return;
   const { safeEnemyM } = balance.progression.echo;
-  if (world.actors.some((a) => a.alive && distance(a.pos, player.pos) < safeEnemyM)) return;
+  if (world.actors.some((a) => a.alive && !a.dissolved && distance(a.pos, player.pos) < safeEnemyM)) return;
   recordOf(world).lastSafeDark = { pos: clone(player.pos), tick: world.tick };
 }
 

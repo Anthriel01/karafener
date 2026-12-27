@@ -2,6 +2,7 @@
 import { clone } from '../../../core/math';
 import { defineStateKey } from '../../../core/stateBag';
 import type { AiContext, Behaviour } from '../../contracts/behaviour';
+import { sensesKey } from '../../contracts/senses';
 import type { EntityId, Vec2 } from '../../contracts/types';
 import { stop, turnToPoint } from '../steer';
 
@@ -22,12 +23,17 @@ const ringBell: Behaviour = {
   id: 'ring-bell',
   canRun(ctx) {
     const { awareness, state } = ctx.self;
+    const senses = state.get(sensesKey);
     if (awareness !== 'searching' && awareness !== 'alerted') {
       // Calm again: the next alarm is a new one.
-      if (awareness !== 'startled') state.get(key).rung = false;
+      if (awareness !== 'startled') {
+        state.get(key).rung = false;
+        senses.muted = false;
+      }
       return false;
     }
-    return !!ctx.def.handbell && !state.get(key).rung;
+    // Struck in the catch window: silenced, bell and all.
+    return !!ctx.def.handbell && !state.get(key).rung && !senses.muted;
   },
   tick(ctx) {
     const { self, world } = ctx;

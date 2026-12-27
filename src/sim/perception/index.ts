@@ -74,7 +74,7 @@ function transition(world: SimWorld, actor: ActorState, senses: Senses): void {
   }
   if (actor.awareness === 'suspicious') {
     if (!senses.sees && !senses.investigating && actor.suspicion <= 0) {
-      setAwareness(world, actor, senses.shaken ? 'uneasy' : 'unaware');
+      setAwareness(world, actor, senses.shaken || world.modifiers.startUneasy ? 'uneasy' : 'unaware');
     }
     return;
   }

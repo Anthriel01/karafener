@@ -10,6 +10,7 @@ const shutter: BlockerDef = { skin: 'salt/shutter', height: 'high', rect: { x: 1
 export const shortcut = {
   id: 'tuz-ambar/kepenk',
   trigger: { x: 10.5, z: 10.35, w: 3, d: 1.65 },
+  gate: shutter,
   reached(pos: Vec2) { return rectContains(this.trigger, pos); },
 };
 
@@ -21,6 +22,7 @@ const store: LevelDef = {
     { asset: 'floor/stone', rect: { x: 19, z: 0, w: 5, d: 12.6 } },
     { asset: 'floor/stone', rect: { x: 0, z: 12.6, w: 24, d: 7.4 } },
   ],
+  shortcuts: [shortcut],
   blockers: [
     // Cutaway store. The west door lands behind the stock, the east door leads straight to the scales.
     { skin: 'salt/store', height: 'high', rect: { x: 5, z: 0, w: 0.6, d: 4 } },

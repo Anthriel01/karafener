@@ -80,6 +80,8 @@ const relight: Behaviour = {
       return;
     }
     const working = job.kind === 'relight' && lamp.wicks > 0 && !world.modifiers.noRelight;
+    // The lamp came down, or ran out, under his hands.
+    if (!working && state.working) abandon(ctx);
     if (!state.stand) {
       const toMe = facingTo(lamp.pos, self.pos);
       // The watcher takes the far side so the pair covers both ways.

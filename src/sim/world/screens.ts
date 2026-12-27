@@ -9,12 +9,19 @@ import type { ScreenView } from '../contracts/view';
 
 export type ScreenSight = 'clear' | 'shadow' | 'blocked';
 
+const SEAM_M = 0.01;
+
 export const screensBetween = (screens: readonly ScreenView[], a: Readonly<Vec2>, b: Readonly<Vec2>): ScreenView[] =>
   screens.filter((s) => !s.torn && segmentIntersectsRect(a, b, s.rect));
 
+/** Cloths hung edge to edge are one curtain. */
+const joined = (a: ScreenView['rect'], b: ScreenView['rect']): boolean =>
+  a.x <= b.x + b.w + SEAM_M && b.x <= a.x + a.w + SEAM_M && a.z <= b.z + b.d + SEAM_M && b.z <= a.z + a.d + SEAM_M;
+
 /**
- * A curtain shows only a figure standing in lit light beyond it, as a shadow on the cloth; a lattice
- * lets sight pass from closer than `latticeM`.
+ * A curtain shows only a figure standing in lit light beyond it, as a shadow on the cloth; behind a
+ * second curtain that shadow falls where the eye cannot see. A lattice lets sight pass from closer
+ * than `latticeM`.
  */
 export function sightThrough(
   screens: readonly ScreenView[],
@@ -23,12 +30,12 @@ export function sightThrough(
   targetBand: LightBand,
   latticeM: number,
 ): ScreenSight {
-  let seen: ScreenSight = 'clear';
+  let cloth: ScreenView | null = null;
   for (const screen of screensBetween(screens, eye, target)) {
     if (screen.kind === 'kafes') {
       if (distance(eye, target) > latticeM) return 'blocked';
-    } else if (targetBand < 2) return 'blocked';
-    else seen = 'shadow';
+    } else if (targetBand < 2 || (cloth && !joined(cloth.rect, screen.rect))) return 'blocked';
+    else cloth = screen;
   }
-  return seen;
+  return cloth ? 'shadow' : 'clear';
 }

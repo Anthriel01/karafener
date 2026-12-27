@@ -24,20 +24,19 @@ export function circleIntersectsRect(center: Readonly<Vec2>, radius: number, r: 
 export function segmentRectEntry(a: Readonly<Vec2>, b: Readonly<Vec2>, r: Readonly<Rect>): number | null {
   let tMin = 0;
   let tMax = 1;
-  const axes = [
-    [a.x, b.x - a.x, r.x, r.x + r.w],
-    [a.z, b.z - a.z, r.z, r.z + r.d],
-  ] as const;
-  for (const [start, delta, min, max] of axes) {
+  for (let axis = 0; axis < 2; axis++) {
+    const start = axis === 0 ? a.x : a.z;
+    const delta = (axis === 0 ? b.x : b.z) - start;
+    const min = axis === 0 ? r.x : r.z;
+    const max = min + (axis === 0 ? r.w : r.d);
     if (Math.abs(delta) < 1e-12) {
       if (start < min || start > max) return null;
       continue;
     }
-    let t0 = (min - start) / delta;
-    let t1 = (max - start) / delta;
-    if (t0 > t1) [t0, t1] = [t1, t0];
-    tMin = Math.max(tMin, t0);
-    tMax = Math.min(tMax, t1);
+    const t0 = (min - start) / delta;
+    const t1 = (max - start) / delta;
+    tMin = Math.max(tMin, t0 > t1 ? t1 : t0);
+    tMax = Math.min(tMax, t0 > t1 ? t0 : t1);
     // Merely touching an edge (a segment starting on a wall face and leaving it) is a miss.
     if (tMin >= tMax - 1e-9) return null;
   }

@@ -54,9 +54,10 @@ export class HayaliBot extends LateBot {
       const mark = `${Math.round((view.tick - (swing.elapsedMs * 60) / 1000) / 4)}`;
       if (mark !== this.shadowSeen) {
         this.shadowSeen = mark;
-        this.shadowFail = this.fumbles(0.3);
+        this.shadowFail = this.misreads('hayali-shadow');
       }
-      if (!this.shadowFail && distance(shadow.pos, me) < 2.2) {
+      const seen = swing.elapsedMs >= this.memory.profile.reactionMs;
+      if (seen && !this.shadowFail && distance(shadow.pos, me) < 2.2) {
         cmd.move = this.away(view, shadow.pos);
         return true;
       }
@@ -83,7 +84,8 @@ export class HayaliBot extends LateBot {
     const echo = view.echoes.find((e) => e.id === 'finale:shadow');
     if (echo) return this.take(view, boss, echo.pos, cmd);
     const d = distance(player.pos, boss.pos);
-    if (boss.action?.id === 'stagger') {
+    if (this.noticed(view, 'stagger', boss.action?.id === 'stagger')) {
+      this.learned('strings');
       if (d > REACH_M - 0.3 || !this.clearTo(view, boss.pos)) this.walk(view, boss.pos, cmd);
       this.strike(view, boss.pos, cmd);
       return;
@@ -91,14 +93,23 @@ export class HayaliBot extends LateBot {
     if (this.tryMend(view, boss, cmd, this.opening(boss) && d > 4.5)) return;
     if (boss.phase >= 2) return this.tangle(view, boss, cmd);
 
-    const lamp = stage?.backlightLampId ? view.lamps.find((l) => l.id === stage.backlightLampId) : null;
+    // Not having thought of the strings, it leaves the lamp behind him alone and only trades.
+    const trick = this.knows('strings');
+    const behind = this.noticed(view, 'backlight', !!stage?.backlightLampId) && trick;
+    const lamp = behind ? view.lamps.find((l) => l.id === stage!.backlightLampId) : null;
     if (lamp) return this.take(view, boss, lamp.pos, cmd);
     // Nothing to cut: punish a recovery, else wait in the light-free middle distance.
-    if (d < 3 && this.opening(boss) && this.clearTo(view, boss.pos)) {
+    if ((d < 3 || !trick) && this.opening(boss) && this.clearTo(view, boss.pos)) {
       if (d > REACH_M - 0.3) this.walk(view, boss.pos, cmd);
       return this.strike(view, boss.pos, cmd);
     }
+    // Without the trick the only way to hurt it is to go there, cloth or no cloth.
+    if (!trick) {
+      if (this.opening(boss)) this.walk(view, boss.pos, cmd);
+      return;
+    }
     if (d < 3.5) cmd.move = this.away(view, boss.pos, 0.5);
+    else if (d > 6 && this.opening(boss)) this.walk(view, boss.pos, cmd);
   }
 
   private clearTo(view: WorldView, pos: Readonly<Vec2>): boolean {

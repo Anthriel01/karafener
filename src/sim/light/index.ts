@@ -24,7 +24,6 @@ export function createLightService(level: LevelDef, balance: Balance): LightServ
   const soot = new Float32Array(field.intensity.length);
   let litKey = '';
   let poolIds = '';
-  let lastPoolTick = 0;
   let litIds = new Set<string>();
 
   const lampLayer = (world: SimWorld, id: string): Layer | undefined => {
@@ -45,7 +44,7 @@ export function createLightService(level: LevelDef, balance: Balance): LightServ
   };
 
   const poolLayer = (pool: LightPoolState): Layer => {
-    const key = `${pool.pos.x.toFixed(2)},${pool.pos.z.toFixed(2)},${pool.radius},${pool.intensity}`;
+    const key = `${pool.pos.x},${pool.pos.z},${pool.radius},${pool.intensity}`;
     let entry = poolLayers.get(pool.id);
     if (entry?.key !== key) {
       entry = { key, layer: computeLayer(level, field, pool.pos, pool.radius, Math.abs(pool.intensity), core) };
@@ -74,6 +73,12 @@ export function createLightService(level: LevelDef, balance: Balance): LightServ
 
   return {
     field,
+    reset() {
+      lampLayers.clear();
+      poolLayers.clear();
+      // Neither matches any real set, so the next refresh recomposes everything.
+      litKey = poolIds = '?';
+    },
     refresh(world) {
       let lit = '';
       for (const lamp of world.lamps) if (lamp.lit) lit += `${lamp.id};`;
@@ -82,7 +87,8 @@ export function createLightService(level: LevelDef, balance: Balance): LightServ
       const lampsChanged = lit !== litKey;
       // A pool appearing or vanishing shows at once; movement is picked up at the pool rate.
       const poolsChanged = ids !== poolIds;
-      const poolsDue = ids !== '' && world.tick - lastPoolTick >= poolPeriod;
+      // The cadence is the tick's own phase: a counter kept here would be state the hash never sees.
+      const poolsDue = ids !== '' && world.tick % poolPeriod === 0;
       if (!lampsChanged && !poolsChanged && !poolsDue) return;
 
       if (lampsChanged) {
@@ -98,7 +104,6 @@ export function createLightService(level: LevelDef, balance: Balance): LightServ
         for (const id of poolLayers.keys()) if (!world.lightPools.some((p) => p.id === id)) poolLayers.delete(id);
         poolIds = ids;
       }
-      if (poolsChanged || poolsDue) lastPoolTick = world.tick;
       compose(world);
     },
     footprint(lampId) {
