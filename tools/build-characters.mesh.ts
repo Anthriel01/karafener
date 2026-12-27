@@ -88,11 +88,14 @@ export function splitGlass(document: Document): void {
   mesh.addPrimitive(glassPrimitive);
 }
 
-/** A downloaded CC0 model, thinned to a game's budget and painted one flat colour. */
+/** Stripes across a model's height, lowest first: each up to `to` (0 foot, 1 crown). */
+export type Bands = readonly { to: number; colour: number }[];
+
+/** A downloaded CC0 model, thinned to a game's budget and painted flat, in one colour or in bands. */
 export async function loadMint(
   io: NodeIO,
   path: string,
-  spec: { url: string; keep: number; colour: number; bare?: (r: number, g: number, b: number) => boolean },
+  spec: { url: string; keep: number; colour: number; bands?: Bands },
 ): Promise<Document> {
   if (!existsSync(path)) {
     const response = await fetch(spec.url, { signal: AbortSignal.timeout(60000) });
@@ -101,11 +104,10 @@ export async function loadMint(
     writeFileSync(path, new Uint8Array(await response.arrayBuffer()));
   }
   const document = await io.readBinary(new Uint8Array(readFileSync(path)));
-  if (spec.bare) await strip(document, spec.bare);
   await MeshoptSimplifier.ready;
   await document.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: spec.keep, error: 0.012 }));
-  const rgb = { r: (spec.colour >> 16) & 0xff, g: (spec.colour >> 8) & 0xff, b: spec.colour & 0xff };
-  const swatch = await sharp({ create: { width: 4, height: 4, channels: 3, background: rgb } }).png().toBuffer();
+  const swatch = await paint(spec.colour, spec.bands);
+  if (spec.bands) mapByHeight(document);
   // One texture per tint: the renderer shares materials by texture.
   for (const material of document.getRoot().listMaterials()) {
     material.setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null).setEmissiveTexture(null);
@@ -114,33 +116,38 @@ export async function loadMint(
   return document;
 }
 
-/** Cuts the triangles whose painted colour matches: a mannequin under a hat. */
-async function strip(document: Document, matches: (r: number, g: number, b: number) => boolean): Promise<void> {
-  for (const mesh of document.getRoot().listMeshes()) {
-    for (const primitive of mesh.listPrimitives()) {
-      const image = primitive.getMaterial()?.getBaseColorTexture()?.getImage();
-      const uv = primitive.getAttribute('TEXCOORD_0');
-      const indices = primitive.getIndices();
-      if (!image || !uv || !indices) continue;
-      const { data, info } = await sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-      const element: number[] = [];
-      const kept: number[] = [];
-      for (let i = 0; i < indices.getCount(); i += 3) {
-        const tri = [indices.getScalar(i), indices.getScalar(i + 1), indices.getScalar(i + 2)];
-        let u = 0;
-        let v = 0;
-        for (const vertex of tri) {
-          uv.getElement(vertex, element);
-          u += element[0]! / 3;
-          v += element[1]! / 3;
-        }
-        const x = Math.min(info.width - 1, Math.max(0, Math.floor(u * info.width)));
-        const y = Math.min(info.height - 1, Math.max(0, Math.floor(v * info.height)));
-        const at = (y * info.width + x) * info.channels;
-        if (!matches(data[at]!, data[at + 1]!, data[at + 2]!)) kept.push(...tri);
-      }
-      primitive.setIndices(indices.clone().setArray(new Uint32Array(kept)));
-    }
+/** A strip of texture: the bands from the foot at its bottom edge, `colour` above them. */
+async function paint(colour: number, bands: Bands = []): Promise<Buffer> {
+  const rows = 64;
+  const data = Buffer.alloc(rows * 4 * 3);
+  for (let row = 0; row < rows; row++) {
+    const height = 1 - (row + 0.5) / rows;
+    const rgb = bands.find((band) => height < band.to)?.colour ?? colour;
+    for (let x = 0; x < 4; x++) data.set([rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff], (row * 4 + x) * 3);
+  }
+  return sharp(data, { raw: { width: 4, height: rows, channels: 3 } }).png().toBuffer();
+}
+
+/** Replaces the model's UVs with its height, so a band runs straight whatever the triangles do. */
+function mapByHeight(document: Document): void {
+  const primitives = document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives());
+  const element: number[] = [];
+  let low = Infinity;
+  let high = -Infinity;
+  const each = (primitive: (typeof primitives)[number], visit: (vertex: number, y: number) => void): void => {
+    const position = primitive.getAttribute('POSITION')!;
+    for (let i = 0; i < position.getCount(); i++) visit(i, position.getElement(i, element)[1]!);
+  };
+  for (const primitive of primitives) {
+    each(primitive, (_, y) => {
+      low = Math.min(low, y);
+      high = Math.max(high, y);
+    });
+  }
+  for (const primitive of primitives) {
+    const uv = new Float32Array(primitive.getAttribute('POSITION')!.getCount() * 2);
+    each(primitive, (vertex, y) => uv.set([0.5, 1 - (y - low) / (high - low)], vertex * 2));
+    primitive.setAttribute('TEXCOORD_0', document.createAccessor().setType('VEC2').setArray(uv).setBuffer(document.getRoot().listBuffers()[0]!));
   }
 }
 

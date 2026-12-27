@@ -1,8 +1,9 @@
 /**
- * Builds assets/audio/ from the CC0 / CC-BY packs under .downloads/deepseek-research and the
+ * Builds the sounds in assets/audio/ from the CC0 / CC-BY packs under .downloads/deepseek-research and the
  * v0.1–v3 recordings listed in audio-late.mjs.
- * Trims, normalises and encodes every file to .ogg (Vorbis) with an .m4a (AAC) fallback. Effects all
- * sit at one perceived loudness (their place in the mix is the volume in src/audio/sounds.ts).
+ * Trims, normalises and encodes every sound to Ogg Vorbis with an AAC fallback, then ships them as
+ * audio-pack.mjs lays them out. Effects all sit at one perceived loudness (their place in the mix is
+ * the volume in src/audio/sounds.ts).
  * Run: node tools/build-audio.mjs [name...]   (needs ffmpeg on PATH; names limit what is rebuilt)
  */
 import { spawnSync } from 'node:child_process';
@@ -10,11 +11,14 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, readdirSync } fro
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { lateLoops, lateSfx } from './audio-late.mjs';
+import { CODECS, publish } from './audio-pack.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SRC = join(ROOT, '.downloads/deepseek-research');
-const OUT = join(ROOT, 'assets/audio');
+const SHIPPED = join(ROOT, 'assets/audio');
 const TMP = mkdtempSync(join(tmpdir(), 'karafener-audio-'));
+/** Where the encoded files stand before they are packed. */
+const OUT = join(TMP, 'out');
 
 const impact = (n) => `kenney/impact-sounds/Audio/${n}.ogg`;
 const rpg = (n) => `kenney/rpg-audio/Audio/${n}.ogg`;
@@ -208,9 +212,10 @@ const wanted = (name) => only.size === 0 || only.has(name);
 try {
   for (const [name, layers] of Object.entries(SFX)) if (wanted(name)) renderSfx(name, layers);
   for (const [name, [src, options]] of Object.entries(LOOPS)) if (wanted(name)) renderLoop(name, src, options);
+  // A full build is the whole bank: what it no longer has goes.
+  publish(OUT, { replace: only.size === 0 });
 } finally {
   rmSync(TMP, { recursive: true, force: true });
 }
-const files = readdirSync(OUT).filter((f) => /\.(ogg|m4a)$/.test(f));
-const total = (ext) => files.filter((f) => f.endsWith(ext)).reduce((sum, f) => sum + statSync(join(OUT, f)).size, 0);
-console.log(`audio: ${files.length} files, ogg ${(total('.ogg') / 1e6).toFixed(2)} MB, m4a ${(total('.m4a') / 1e6).toFixed(2)} MB`);
+const total = (dir) => readdirSync(join(SHIPPED, dir)).reduce((sum, f) => sum + statSync(join(SHIPPED, dir, f)).size, 0);
+console.log(`audio: ${CODECS.map(({ ext, dir }) => `${ext} ${(total(dir) / 1e6).toFixed(2)} MB`).join(', ')}`);

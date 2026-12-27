@@ -73,6 +73,8 @@ export const SOUNDS = {
   'bell-crack': { files: ['bell-crack'], volume: 0.71, late: true },
   'bell-mend': { files: ['bell-high'], volume: 0.26, rate: 1.25, voices: 1, late: true },
   toll: { files: ['toll'], volume: 1.00, voices: 1, duck: 0.55, late: true },
+  // The finale: a city lamp closing, hardly there.
+  'lamp-out': { files: ['absorb'], volume: 0.14, rate: 1.1, vary: 0.05, voices: 4, gapMs: 100 },
   'shade-out': { files: ['absorb'], volume: 0.33, rate: 1.5, voices: 2 },
   'shade-in': { files: ['breath'], volume: 0.35, rate: 0.85, voices: 1 },
   // Curtain and puppet strings.
@@ -96,6 +98,8 @@ export const SOUNDS = {
   'boss-fire': { files: ['boss-fire'], volume: 0.52 },
   'boss-throw': { files: ['boss-throw'], volume: 1.00 },
   door: { files: ['door'], volume: 0.57 },
+  // The store's shutter going up: the door, lower and heavier.
+  shutter: { files: ['door'], volume: 0.75, rate: 0.68, vary: 0.03, voices: 1 },
   echo: { files: ['echo'], volume: 0.64 },
   'hit-heavy': { files: numbered('hit', 2), volume: 1.00, rate: 0.74, vary: 0.04, duck: 0.25 },
   extinguish: { files: ['absorb'], volume: 0.86, rate: 0.7, duck: 0.6 },

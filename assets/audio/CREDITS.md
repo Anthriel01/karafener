@@ -1,7 +1,8 @@
 # Audio credits
 
 Every file here is built by `tools/build-audio.mjs` from the sources below: trimmed, mixed or
-pitch-shifted, loudness normalised (effects at one perceived loudness, peaks at most -1 dBFS), loops cross-faded, encoded to Ogg Vorbis and AAC.
+pitch-shifted, loudness normalised (effects at one perceived loudness, peaks at most -1 dBFS), loops cross-faded, encoded to Ogg Vorbis and AAC. The names below are the names inside `v/` (Vorbis) and
+`a/` (AAC): `sfx.kfa` holds the effects, each loop has its own `.kfa` (see `tools/audio-pack.mjs`).
 Licences were read on the source pages on 2026-12-26. All sources are CC0 except the one marked CC-BY,
 which requires this credit (it is also shown on the in-game credits screen).
 

@@ -2,6 +2,7 @@
  * Who is who: every shipped character as parts of the CC0 packs. Silhouette first — from the game
  * camera a body is told apart by its outline, not its paint.
  */
+import type { Bands } from './build-characters.mesh';
 import { GUARD, HAYALI, HERO, IRON, LAMPLIGHTER, LAMPLIGHTER_HOOD, LANTERN, RANGER, SHOD, tinted, type Swatches, VEIL, WOOD } from './build-characters.palette';
 
 export const ADVENTURERS = 'references/karakterler/kaykit-adventurers-2.0';
@@ -27,7 +28,7 @@ export interface Prop {
   /** One matching corner is enough to cut a triangle. */
   cutAny?: boolean;
   /** A downloaded model instead of a pack file: thinned out and painted one colour. */
-  mint?: { url: string; keep: number; colour: number; bare?: (r: number, g: number, b: number) => boolean };
+  mint?: { url: string; keep: number; colour: number; bands?: Bands };
 }
 
 export interface Donor {
@@ -89,8 +90,8 @@ function rod(side: 'l' | 'r', top: number): Prop[] {
 const BELL = 'https://cdn.mint.gg/owned-artifacts/22b49f4835243b60d678cb104e7cbba4aee2cb4b79de26661f2ac9401f30f30e';
 const SLEDGE = 'https://cdn.mint.gg/owned-artifacts/beaed47d93b89751f5e36a357cb07290d4c7fe8309949480ab8666650c0c19ca';
 
-/** A wound cloth, sold on a white mannequin head that is cut away. */
-const TURBAN = 'https://cdn.mint.gg/owned-artifacts/f70291053b9c80ace4d4c2905a6e9db049506aca177f21ef6425caee7822e22d';
+/** A soft gathered crown, pressed low into a stage master's cap. */
+const TOQUE = 'https://cdn.mint.gg/owned-artifacts/a92fb53bd6be755c5d13d58cfbb51adc8c822957840b47ccaa4b0d5c548a4e57';
 
 const skin = (prefix: string, parts: readonly string[]): string[] => parts.map((p) => `${prefix}_${p}`);
 
@@ -152,6 +153,9 @@ export const CHARACTERS: CharacterSpec[] = [
       // Grip about a third of the way up; thinned into an iron pole.
       { name: 'staff', file: 'post', dir: HALLOWEEN, swatches: IRON, joint: 'handslot.r', scale: [0.42, 0.66, 0.42], shift: [0, -0.85, 0], cut: brace },
       { name: 'staffLamp', file: 'lantern_hanging', dir: HALLOWEEN, swatches: LANTERN, joint: 'handslot.r', scale: [0.45, 0.45, 0.45], shift: [0, 1.17, 0.5], glass: true },
+      // In the free hand only while one of the two throws winds up: the lantern, or the oil pot.
+      { name: 'thrown', file: 'lantern_hanging', dir: HALLOWEEN, swatches: LANTERN, joint: 'handslot.l', scale: [0.55, 0.55, 0.55], shift: [0, 0.62, 0], glass: true },
+      { name: 'pot', file: 'smokebomb', joint: 'handslot.l', scale: [1.2, 1.2, 1.2], swatches: IRON },
     ],
   },
   {
@@ -232,7 +236,7 @@ export const CHARACTERS: CharacterSpec[] = [
     ],
   },
   {
-    // The master as on his poster: a great white turban, the face veiled, a long crimson kaftan with
+    // The master as on his poster: a low gathered cap of off-white cloth on a crimson and gold band, the face veiled, a long crimson kaftan with
     // gold edges, and two long puppet rods that show over the curtain.
     id: 'hayali',
     source: 'Mage',
@@ -252,19 +256,38 @@ export const CHARACTERS: CharacterSpec[] = [
           p[2] *= 1.08;
         },
       },
+      {
+        // The cap's band is let out to the width of the head.
+        mesh: /^Mesh$/,
+        move: (p) => {
+          if (p[1] > -0.2) return;
+          p[0] *= 1.45;
+          p[2] *= 1.45;
+        },
+      },
     ],
     props: [
       ...rod('r', 2.3),
       ...rod('l', 2.3),
       {
-        name: 'turban',
-        file: 'turban',
+        name: 'cap',
+        file: 'toque',
         joint: 'head',
-        scale: [1.1, 0.98, 1.1],
-        // Pushed back off the brow: his eyes are the one thing the veil leaves.
-        turn: [-0.15, 0, 0, 0.989],
-        shift: [0, 0.54, -0.12],
-        mint: { url: TURBAN, keep: 0.07, colour: 0xd9cfb8, bare: (r, g, b) => r > 150 && g > 150 && b > 150 },
+        // Pressed flat: a little wider than the head, a bit over half as tall.
+        scale: [0.66, 0.25, 0.66],
+        // Set back off the brow, so veil and eyes stay in the open under it.
+        turn: [-0.085, 0, 0, 0.996],
+        shift: [0, 0.92, -0.1],
+        mint: {
+          url: TOQUE,
+          keep: 0.07,
+          colour: 0xd6ccb4,
+          bands: [
+            { to: 0.2, colour: 0xc89a45 },
+            { to: 0.34, colour: 0x8c2a20 },
+            { to: 0.4, colour: 0xc89a45 },
+          ],
+        },
       },
     ],
   },

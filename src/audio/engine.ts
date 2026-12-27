@@ -1,5 +1,5 @@
 /**
- * WebAudio plumbing: buses, a capped voice pool, lazy loading with an m4a fallback, loop layers.
+ * WebAudio plumbing: buses, a capped voice pool, lazy loading with an AAC fallback, loop layers.
  *
  *   sfx, ambience → sfx bus ──────────────────┐
  *   music → duck → music bus → gate → thin ───┴→ world (moment muffle) → held (tension muffle) ─┐
@@ -7,6 +7,8 @@
  *
  * Cues stay clear while the world is muffled; `hush` is the silence right before a peak.
  */
+import { createBank, earlyFiles, lateFiles } from './bank';
+import { readFile, type Read } from './files';
 import { buildGraph, OPEN_HZ, signalBounds, type Graph } from './graph';
 import { IN_STEP, LOOPS, SOUNDS, type LoopId, type SoundDef, type SoundId } from './sounds';
 
@@ -41,11 +43,9 @@ export interface PlayOptions {
   cue?: boolean;
 }
 
-export function createEngine(volumes: Volumes) {
+export function createEngine(volumes: Volumes, read: Read = readFile) {
   let graph: Graph | null = null;
-  let ext: 'ogg' | 'm4a' = 'ogg';
-  const buffers = new Map<string, Promise<AudioBuffer | null>>();
-  const ready = new Map<string, AudioBuffer>();
+  const bank = createBank(read, () => graph?.context);
   const loops = new Map<LoopId, Loop>();
   const playing: { sound: SoundId; source: AudioBufferSourceNode; cue: boolean }[] = [];
   const startedAt = new Map<SoundId, number>();
@@ -57,29 +57,6 @@ export function createEngine(volumes: Volumes) {
   let thinned = false;
 
   const curve = (v: number) => v * v; // closer to how loudness is heard than a straight line
-
-  async function fetchBuffer(ctx: AudioContext, name: string, type: 'ogg' | 'm4a'): Promise<AudioBuffer> {
-    const response = await fetch(`audio/${name}.${type}`);
-    if (!response.ok) throw new Error(`audio/${name}.${type}: ${response.status}`);
-    return ctx.decodeAudioData(await response.arrayBuffer());
-  }
-
-  function load(name: string): Promise<AudioBuffer | null> {
-    const ctx = graph?.context;
-    if (!ctx) return Promise.resolve(null);
-    let buffer = buffers.get(name);
-    if (!buffer) {
-      buffer = fetchBuffer(ctx, name, ext)
-        .catch(() => fetchBuffer(ctx, name, ext === 'ogg' ? 'm4a' : 'ogg'))
-        .then((decoded) => {
-          ready.set(name, decoded);
-          return decoded;
-        })
-        .catch(() => null); // A missing sound is silence, not a crash.
-      buffers.set(name, buffer);
-    }
-    return buffer;
-  }
 
   function applyVolumes(): void {
     if (!graph) return;
@@ -108,21 +85,24 @@ export function createEngine(volumes: Volumes) {
       if (typeof AudioContext === 'undefined') return;
       if (!graph) {
         graph = buildGraph(new AudioContext());
-        ext = new Audio().canPlayType('audio/ogg; codecs=vorbis') ? 'ogg' : 'm4a';
         applyVolumes();
-        for (const def of Object.values<SoundDef>(SOUNDS)) if (!def.late) for (const file of def.files) void load(file);
+        for (const file of earlyFiles()) void bank.load(file);
         // Only what the title and a quiet first room need; the other layers follow (`preload`).
-        for (const id of FIRST_LOOPS) void load(id);
+        for (const id of FIRST_LOOPS) void bank.load(id);
       }
       if (graph.context.state === 'suspended') void graph.context.resume();
     },
+    /** The files `prepare` reads, for whoever shows how much of them has arrived. */
+    files: (ids: readonly LoopId[]) => bank.files(ids),
+    /** The short sounds and these loops, decoded before the first gesture. */
+    prepare: (ids: readonly LoopId[], report?: (share: number) => void) => bank.prepare(ids, report),
     /** Fetches loops before they are needed: an alarm must not wait for its download. */
     preload(ids: readonly LoopId[]) {
-      for (const id of ids) void load(id);
+      for (const id of ids) void bank.load(id);
     },
     /** The effects the title and the first steps do not need. */
     preloadLate() {
-      for (const def of Object.values<SoundDef>(SOUNDS)) if (def.late) for (const file of def.files) void load(file);
+      for (const file of lateFiles()) void bank.load(file);
     },
     setVolumes(next: Volumes) {
       volumes = { ...next };
@@ -137,8 +117,8 @@ export function createEngine(volumes: Volumes) {
       if (now - (startedAt.get(sound) ?? -1) < (def.gapMs ?? 40) / 1000) return;
       if (delay === 0 && playing.filter((v) => v.sound === sound).length >= (def.voices ?? 3)) return;
       const file = def.files[Math.floor(Math.random() * def.files.length)] as string;
-      const buffer = ready.get(file);
-      if (!buffer) return void load(file);
+      const buffer = bank.ready(file);
+      if (!buffer) return void bank.load(file);
       // Pool full: the oldest voice makes room.
       if (playing.length >= MAX_VOICES) playing.shift()?.source.stop();
       startedAt.set(sound, now);
@@ -238,7 +218,7 @@ export function createEngine(volumes: Volumes) {
       const current = loop;
       if (level > 0 && !current.source && !current.loading) {
         current.loading = true;
-        void load(id).then((buffer) => {
+        void bank.load(id).then((buffer) => {
           current.loading = false;
           if (!buffer || graph?.context !== ctx) return;
           const source = ctx.createBufferSource();
@@ -289,8 +269,7 @@ export function createEngine(volumes: Volumes) {
     close() {
       void graph?.context.close();
       graph = null;
-      buffers.clear();
-      ready.clear();
+      bank.clear();
       loops.clear();
     },
   };

@@ -125,6 +125,7 @@ export const RULES: { [K in Kind]?: Rule<K> } = {
   'checkpoint:reached': () => here('checkpoint'),
   'room:exit': () => here('door'),
   'boss:phase': () => here('boss-phase'),
+  'shortcut:opened': (e) => there('shutter', e.pos),
   'staff:missed': (e, view) => there('voice-ask', posOf(view, e.actorId)),
   // Someone comes in by a door.
   'guard:summoned': (e) => ({ sound: 'door', at: e.pos, reach: STAFF_REACH }),
@@ -158,11 +159,8 @@ export const RULES: { [K in Kind]?: Rule<K> } = {
   'shadow:struck': (e) => there('tangle', e.pos),
   'curtain:ripple': (e) => wide('billow', e.pos),
   'hayali:swapped': (e) => there('dash', e.to),
-  'boss:finale': (e) => {
-    if (e.stage === 'kneel') return here('boss-phase');
-    if (e.stage === 'absorbed') return here('extinguish');
-    return e.stage === 'lamp-out' ? here('snuff') : null;
-  },
+  // Only the lamps are heard: the kneeling is breath and cloth (index.ts), the swallow a silence.
+  'boss:finale': (e) => (e.stage === 'lamp-out' ? here('lamp-out') : null),
   // Silent on purpose: `noise` is what guards hear (the deed itself already sounded), `xp:gained`
   // always arrives with its deed, a blow from the dark or a bell's answer arrives as `hit`; level ups,
   // secrets and death are staged moments (moments.ts).
