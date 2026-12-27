@@ -42,6 +42,9 @@ export class PoleStrike {
   private bend = 0;
   private head = 0;
   private tip = 0;
+  private readonly arm: Object3D;
+  /** The arm's own length, while a move has it drawn out. */
+  private rest = 0;
 
   /** `model` must be in its rest pose. */
   constructor(
@@ -49,6 +52,7 @@ export class PoleStrike {
     moves: keyof typeof MOVE_SETS | undefined,
     carry: keyof typeof CARRIES | undefined,
   ) {
+    this.arm = model.getObjectByName('upperarml')!;
     this.right = new ArmIk(model, 'r');
     this.left = new ArmIk(model, 'l');
     this.moves = moves ? MOVE_SETS[moves] : {};
@@ -74,6 +78,7 @@ export class PoleStrike {
     const free = alive && !action ? 1 : 0;
     this.held += (free - this.held) * (1 - Math.exp(-dtMs / 90));
     this.holdArms(frame, this.held * (1 - this.weight));
+    this.lengthen(this.weight);
     this.strike(bones, this.weight);
   }
 
@@ -112,6 +117,7 @@ export class PoleStrike {
     turnBone(bones.head, 'y', this.head * w, this.model);
     if (this.tip) turnBone(bones.head, 'z', -this.tip * w, this.model);
     if (move.left !== 'only') this.right.solve(this.grip, this.elbowRight, this.dir, w);
+    else if (move.off) this.hold(this.right, move.off, this.elbowRight, 0, w);
     if (move.left) {
       this.other.set(-this.grip.x, this.grip.y, this.grip.z);
       this.otherDir.set(-this.dir.x, this.dir.y, this.dir.z);
@@ -121,6 +127,17 @@ export class PoleStrike {
     } else if (move.second) {
       this.other.copy(this.grip).addScaledVector(this.dir, move.second);
       this.left.solve(this.other, this.elbowLeft, null, w);
+    }
+  }
+
+  private lengthen(w: number): void {
+    const more = this.move?.stretch && w > 0.01 ? (this.move.stretch - 1) * w : 0;
+    if (more > 0) {
+      this.rest ||= this.arm.scale.x;
+      this.arm.scale.setScalar(this.rest * (1 + more));
+    } else if (this.rest) {
+      this.arm.scale.setScalar(this.rest);
+      this.rest = 0;
     }
   }
 

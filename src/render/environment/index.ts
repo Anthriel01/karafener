@@ -86,7 +86,7 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
   defaults.forEach(m => m.dispose());
 
   const lampAnchors = new Map<string, T.Object3D>();
-  const glass = new Map<string, T.MeshStandardMaterial>();
+  const glass = new Map<string, T.MeshLambertMaterial>();
   for (const lamp of level.lamps) {
     const anchor = new T.Object3D();
     anchor.position.set(lamp.pos.x, fixtureFor(lamp.type).height + heightAt(level, lamp.pos), lamp.pos.z);
@@ -96,11 +96,11 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
   }
   const batches = new Map<string, Piece[]>();
   const fittings = new Map<string, T.Mesh>();
-  let linen: T.MeshStandardMaterial | undefined;
+  let linen: T.MeshLambertMaterial | undefined;
   for (const piece of pieces) {
     if (piece.node) {
       const geo = geometries.get(manifest[piece.asset].mesh)!;
-      let material = palette.get(piece.asset);
+      let material = palette.get(piece.asset, undefined, true);
       if (piece.asset === 'cloth') {
         if (!linen) {
           linen = material.clone();
@@ -126,6 +126,7 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
     batches.get(key)!.push(piece);
   }
 
+  const waterfront = pieces.some(p => p.asset === 'sea');
   const animated: { mesh: T.InstancedMesh; list: Piece[] }[] = [];
   const pipes = new Map<string, { mesh: T.InstancedMesh; index: number }[]>();
   const lastHeat = new Map<string, number>();
@@ -139,10 +140,12 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
     const def = manifest[key];
     const geo = geometries.get(def.mesh);
     if (!geo) throw new Error('Missing environment mesh ' + def.mesh);
-    const material = palette.get(key, first.line);
+    const material = palette.get(key, first.line, !def.instancing);
     if (!def.instancing) {
       const mesh = new T.Mesh(geo, material);
       mesh.name = name;
+      // Fill the exposed water only after opaque piers, scenery and the quay have written depth.
+      if (key === 'sea') mesh.renderOrder = 2;
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(matrix(first, geo, 0));
       if (first.line) glass.set(first.line, material);
@@ -153,6 +156,9 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
     if (hot) ember ??= new T.MeshBasicMaterial({ vertexColors: true });
     const mesh = new T.InstancedMesh(geo, hot ? ember : material, list.length);
     mesh.name = name;
+    // The submerged foundation is largely behind the paving and the facades.
+    // So is the floor, behind everything that stands on it.
+    if ((waterfront && key === 'plinth') || def.surface === 'floor') mesh.renderOrder = 1;
     mesh.receiveShadow = key !== 'window';
     // Cast only silhouettes that matter at game scale. Static batches share the shadow pass.
     mesh.castShadow = def.surface !== 'floor' &&
@@ -172,8 +178,14 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
     root.add(mesh);
   }
 
-  const scenery = mergeScenery(instances);
+  const scenery = mergeScenery(instances, (name) => name === 'ember' || name === 'coals' ? ember! : palette.get(name as Piece['asset'], undefined, true));
   for (const mesh of scenery) root.add(mesh);
+  // Three casts every shadow with one material; shared by instanced, plain and skinned meshes its program
+  // is looked up again at every switch. A kind of its own for each of the room's two.
+  const shadowOf = { instanced: new T.MeshDepthMaterial(), plain: new T.MeshDepthMaterial() };
+  root.traverse(o => {
+    if (o instanceof T.Mesh && o.castShadow) o.customDepthMaterial = o instanceof T.InstancedMesh ? shadowOf.instanced : shadowOf.plain;
+  });
   let t = 0;
   return {
     root, lampAnchors,
@@ -216,6 +228,8 @@ export const buildEnvironment: BuildEnvironment = async (level, patcher) => {
       instances.forEach(mesh => mesh.dispose());
       geometries.forEach(geo => geo.dispose());
       ember?.dispose();
+      shadowOf.instanced.dispose();
+      shadowOf.plain.dispose();
       linen?.dispose();
       palette.dispose();
       root.clear();

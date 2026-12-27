@@ -104,12 +104,17 @@ export class LightGrid {
     const { dipMs, dip, waitMs, closeMs } = this.envelope;
     const dipped = dipMs > 0 ? dip * Math.min(1, this.age / dipMs) : 0;
     this.fade = this.age < waitMs ? dipped : Math.min(1, dip + (1 - dip) * ((this.age - waitMs) / closeMs));
+    let changed = false;
     for (let i = 0; i < this.data.length; i++) {
       const v = this.from[i]! + (this.to[i]! - this.from[i]!) * this.fade;
       this.current[i] = v;
-      this.data[i] = Math.round(Math.min(1, v) * 255);
+      const byte = Math.round(Math.min(1, v) * 255);
+      if (byte !== this.data[i]) {
+        this.data[i] = byte;
+        changed = true;
+      }
     }
-    this.texture.needsUpdate = true;
+    if (changed) this.texture.needsUpdate = true;
   }
 
   private allocate(field: LightFieldView): void {

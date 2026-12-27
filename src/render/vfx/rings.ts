@@ -16,7 +16,7 @@ void main() {
   float edge = uRadius - uWidth;
   float line = smoothstep(edge - uWidth * 0.6, edge, r) * (1.0 - smoothstep(uRadius - uWidth * 0.4, uRadius, r));
   if (uDashes > 0.0) line *= step(uGap, fract((atan(vLocal.x, vLocal.y) / 6.28318 + uTurn) * uDashes));
-  float inside = step(r, edge) * uFill * step(0.55, fract((vAt.x - vAt.z) * 2.4));
+  float inside = step(r, edge) * uFill * step(0.55, fract(vAt.x * 3.0));
   float alpha = max(line, inside) * uAlpha;
   if (alpha < 0.005) discard;
   gl_FragColor = vec4(uColor, alpha);

@@ -9,6 +9,7 @@ import type { WorldView } from '../../sim/contracts/view';
 import { heightAt } from '../../sim/world/terrain';
 import type { Puffs } from './puffs';
 import { Ring, type Ripples, type RingLook } from './rings';
+import { noiseTexture } from './textures';
 
 const FROST = 0xbfe0ea;
 
@@ -24,24 +25,35 @@ const VIGNETTE_FRAGMENT = `
 uniform float uAmount;
 uniform float uTime;
 varying vec2 vAt;
+uniform sampler2D uNoise;
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return texture2D(uNoise, (i + f + 0.5) / 256.0).r;
+}
 void main() {
   float r = length(vAt * vec2(1.0, 0.92));
-  // Ragged, like rime creeping in.
-  float a = atan(vAt.y, vAt.x);
-  float rime = 0.045 * sin(a * 23.0) * sin(a * 9.0 + uTime * 0.25) + 0.025 * sin(a * 61.0);
+  // The rime moves the edge by at most 0.13: inside that the night is clear.
+  if (r + 0.13 * uAmount < 1.06 - uAmount * 0.72) discard;
+  // Ragged and uneven, like rime creeping in: never a row of equal teeth.
+  vec2 p = vAt * vec2(1.78, 1.0);
+  float rime = 0.14 * (noise(p * 4.0 + vec2(0.0, uTime * 0.04)) - 0.5) + 0.09 * (noise(p * 11.0) - 0.5) + 0.03 * (noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 27.0) - 0.5);
   float edge = smoothstep(1.06 - uAmount * 0.72, 1.42 - uAmount * 0.38, r + rime * uAmount);
   // A pale lip of rime at the front of the dark, so it reads even on a night already black.
   float lip = smoothstep(0.0, 0.22, edge) * (1.0 - smoothstep(0.22, 0.62, edge));
-  float alpha = max(edge * 0.93, lip * 0.55) * uAmount;
+  // Fine grain, turned off the pixel grid so it reads as crystals and not as static.
+  if (lip > 0.0) lip *= 0.82 + 0.36 * noise(mat2(0.8, 0.6, -0.6, 0.8) * p * 34.0);
+  float alpha = max(edge * 0.93, lip * 0.46) * uAmount;
   if (alpha < 0.005) discard;
-  gl_FragColor = vec4(mix(vec3(0.006, 0.026, 0.05), vec3(0.42, 0.62, 0.72), lip), alpha);
+  gl_FragColor = vec4(mix(vec3(0.006, 0.026, 0.05), vec3(0.42, 0.62, 0.72), min(lip, 1.0)), alpha);
   #include <colorspace_fragment>
 }
 `;
 
 export class Cold {
   readonly root = new Group();
-  private readonly uniforms = { uAmount: { value: 0 }, uTime: { value: 0 } };
+  private readonly uniforms = { uAmount: { value: 0 }, uTime: { value: 0 }, uNoise: { value: noiseTexture() } };
   private readonly vignette: Mesh;
   private readonly frost = [new Ring(FROST, 3), new Ring(FROST, 3)];
   private readonly look: RingLook = {};

@@ -9,7 +9,7 @@ import { ArmIk } from './armIk';
 export type StaffStance =
   /** Calm: upright beside him, tapping the beat. */
   | 'beat'
-  /** Something is wrong: held where the beat would have fallen. */
+  /** Something is wrong: stopped in mid-air, the iron end hanging out ahead of him. */
   | 'still'
   /** Looking for it: carried low and ready. */
   | 'ready'
@@ -115,6 +115,10 @@ export class StaffHold {
     } else if (stance === 'ready') {
       goal.set(-0.42, 0.88 + sway, 0.26);
       dir.set(0.06, 0.86, 0.5);
+    } else if (stance === 'still') {
+      // Caught mid-swing: a pose of its own, the butt clear of body and floor.
+      goal.set(-0.66, 1.42, 0.36);
+      dir.set(0.08, 0.8, -0.6);
     } else {
       goal.set(-0.42 - this.lift * 0.04, STAFF_GRIP + LIFT * this.lift + bounce + (1 - this.lift) * (0.03 + sway) * walking, 0.24 + this.lift * 0.14);
       // Raised, it leans out from the body: the gap under the butt is what reads.
@@ -122,7 +126,8 @@ export class StaffHold {
     }
     dir.normalize();
     // The last instant of a beat follows the clock, not a lag: the butt lands on time.
-    const follow = ease(stance === 'beat' && left < DROP_MS + 40 ? 12 : 75);
+    // And the freeze is sudden: he stops, he does not drift into it.
+    const follow = ease(stance === 'beat' && left < DROP_MS + 40 ? 12 : stance === 'still' ? 45 : 75);
     this.grip.lerp(goal, follow);
     this.dir.lerp(dir, follow).normalize();
     this.butt = this.grip.y - STAFF_GRIP * this.dir.y;

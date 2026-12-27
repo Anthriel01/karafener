@@ -15,31 +15,35 @@ import type { CharacterView } from './CharacterView';
 const SEAT_M = 0.8;
 export const TAKEDOWN_POSE = {
   /** Where the hero is drawn, from the victim: behind it and to its left, metres. */
-  back: 0.5,
-  side: 0.36,
+  back: 0.42,
+  side: 0.54,
   /** Turned in towards the victim, radians. */
-  yaw: -0.34,
+  yaw: -0.26,
   /** Hips down, model units; spine forward and away from the victim, radians. */
-  drop: 0.18,
-  bend: -0.1,
-  away: 0.83,
-  tilt: 0.6,
+  drop: 0.34,
+  bend: -0.05,
+  away: 0.4,
+  tilt: 0.29,
+  /** The blow drives the victim on, away from the attacker's head, metres. */
+  shove: 0.16,
   /** The victim's back arched and head pulled back, radians. */
   arch: 0,
+  /** The victim is turned this far as it falls, and the hero lets go this long after the blow. */
+  twist: 1.61,
+  hold: 57,
+  /** Longest the hand reaches for the mouth, as a factor of the pack's arm. */
+  stretch: 2.05,
 };
 
 /** Grip to point of the dagger, model units. */
 const BLADE = 0.98;
-const HOLD_MS = 90;
-/** Longest the hand reaches for the mouth, as a factor of the pack's arm. */
-const STRETCH = 1.85;
 const STAB = new Vector3(-0.3, 0.34, 0.89).normalize();
 const COCKED = new Vector3(-0.2, 0.12, 0.97).normalize();
 /** In the victim's chest and head bones' frames, model units. */
 const BLADE_AT = new Vector3(0.12, 0.02, -0.14);
-const MOUTH = new Vector3(0.14, 0.2, 0.52);
+export const MOUTH = new Vector3(0.42, 0.2, 0.58);
 const ELBOW_R = new Vector3(-1, -0.5, -0.2).normalize();
-const ELBOW_L = new Vector3(1, -0.2, 0.3).normalize();
+export const ELBOW_L = new Vector3(0.78, 0.1, 0.39).normalize();
 /** Ankles off the body's centre: the near foot steps in, the far knee goes down behind. */
 const STANCE = [
   { x: 0.2, z: 0.2, lift: 0, pitch: 0 },
@@ -52,7 +56,7 @@ const smooth = (from: number, to: number, x: number): number => {
 };
 
 /** Both death clips fall backwards: the body is turned so it goes down on the side away from the hero. */
-export const takedownTwist = (sinceMs: number): number => 1.6 * smooth(90, 420, sinceMs);
+export const takedownTwist = (sinceMs: number): number => TAKEDOWN_POSE.twist * smooth(90, 420, sinceMs);
 
 interface Victim {
   view: CharacterView;
@@ -132,6 +136,10 @@ export class TakedownGrip {
     const pose = TAKEDOWN_POSE;
     const model = this.hero.model;
 
+    const root = victim.view.root.position;
+    this.from.subVectors(root, this.hero.root.position).setY(0).normalize();
+    root.addScaledVector(this.from, pose.shove * smooth(0, windup * 0.3, t));
+
     // The victim is pulled back onto the blade.
     const arch = pose.arch * w * (1 - smooth(struck + 60, struck + 220, t));
     turnBone(victim.spine, 'x', -arch, victim.view.model);
@@ -153,7 +161,7 @@ export class TakedownGrip {
 
     model.worldToLocal(victim.head.localToWorld(this.point.copy(MOUTH)));
     model.worldToLocal(this.shoulder.getWorldPosition(this.from));
-    const need = Math.min(STRETCH, Math.max(1, this.point.distanceTo(this.from) / this.reach));
+    const need = Math.min(TAKEDOWN_POSE.stretch, Math.max(1, (this.point.distanceTo(this.from) / this.reach)));
     this.arm.scale.setScalar(1 + (need - 1) * w);
     this.stretched = true;
     this.left.solve(this.point, ELBOW_L, null, w);
@@ -163,7 +171,7 @@ export class TakedownGrip {
     if (action?.id !== 'takedown') return 0;
     const { windup, active, recover } = action.durations;
     const t = action.elapsedMs;
-    return Math.min(smooth(0, windup * 0.55, t), 1 - smooth(windup + active + HOLD_MS, windup + active + recover, t));
+    return Math.min(smooth(0, windup * 0.4, t), 1 - smooth(windup + active + TAKEDOWN_POSE.hold, windup + active + recover, t));
   }
 
   /** Hips down with the feet set apart: one foot in, one knee back. */

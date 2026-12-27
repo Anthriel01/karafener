@@ -2,12 +2,12 @@ import { type BufferGeometry, Color, Matrix4, Mesh, type InstancedMesh, type Mat
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Fold the many one-off props into a few static draws. Keep repeated deck boards and animated pieces instanced. */
-export function mergeScenery(instances: InstancedMesh[]): Mesh[] {
+export function mergeScenery(instances: InstancedMesh[], materialOf: (asset: string) => Material): Mesh[] {
   const groups = new Map<string, InstancedMesh[]>();
   const meshes: Mesh[] = [];
   for (const mesh of instances) {
     if (mesh.count > 16 || ['banner', 'rope', 'skiff', 'ship', 'pipe', 'scroll', 'window', 'vine'].includes(mesh.name)) continue;
-    const key = [(mesh.material as Material).id, mesh.castShadow, !!mesh.geometry.getAttribute('uv')].join('/');
+    const key = [(mesh.material as Material).id, mesh.renderOrder, mesh.castShadow, !!mesh.geometry.getAttribute('uv')].join('/');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(mesh);
   }
@@ -31,8 +31,9 @@ export function mergeScenery(instances: InstancedMesh[]): Mesh[] {
     const geometry = mergeGeometries(geometries);
     geometries.forEach(g => g.dispose());
     if (!geometry) continue;
-    const merged = new Mesh(geometry, source.material);
+    const merged = new Mesh(geometry, materialOf(source.name));
     merged.name = 'scenery/' + source.name;
+    merged.renderOrder = source.renderOrder;
     merged.castShadow = source.castShadow;
     merged.receiveShadow = true;
     for (const m of batch) m.removeFromParent();

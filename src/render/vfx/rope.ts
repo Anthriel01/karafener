@@ -7,7 +7,7 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
-  ShaderMaterial,
+  type ShaderMaterial,
   Vector3,
   type Object3D,
 } from 'three';

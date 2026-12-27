@@ -11,7 +11,7 @@ import {
   MeshBasicMaterial,
   MinEquation,
   OneFactor,
-  ShaderMaterial,
+  type ShaderMaterial,
   SkinnedMesh,
   Vector2,
   Vector3,
@@ -193,12 +193,16 @@ export class ClothEffects {
     return null;
   }
 
+  /** The room whose figures have their shadows. */
+  private prepared = '';
+
   update(view: WorldView, scenery: Scenery, figures: Figures | null, alpha: number, dtMs: number): void {
     if (scenery.version !== this.version) {
       this.version = scenery.version;
       this.heights.clear();
       this.clear();
     }
+    if (figures) this.prepare(view, figures);
     for (const shadow of this.shadows) shadow.used = false;
     let dapples = 0;
     for (const screen of view.screens) {
@@ -280,7 +284,21 @@ export class ClothEffects {
     for (const actor of view.actors) if (!actor.dissolved) one(actor, actor.id);
   }
 
-  /** Built the first time a figure comes near cloth, then kept: it shares the figure's skeleton. */
+  /**
+   * In a room with curtains everybody's shadow is built in the first frame, where its shaders are linked
+   * with the rest: the first one to walk up to a curtain would stop the game for a third of a second.
+   */
+  private prepare(view: WorldView, figures: Figures): void {
+    if (this.prepared === view.level.id) return;
+    this.prepared = view.level.id;
+    if (!view.screens.some((screen) => screen.kind === 'perde')) return;
+    for (const id of [PLAYER_ID, ...view.actors.map((actor) => actor.id)]) {
+      const figure = figures.viewOf(id);
+      if (figure) this.shadowFor(figure.model);
+    }
+  }
+
+  /** Built once per figure, then kept: it shares the figure's skeleton. */
   private shadowFor(model: Object3D): Shadow {
     let shadow = this.shadows.find((s) => s.model === model);
     if (shadow) return shadow;
@@ -305,6 +323,7 @@ export class ClothEffects {
       if (node instanceof SkinnedMesh) {
         const skinned = new SkinnedMesh(node.geometry, material);
         skinned.bind(node.skeleton, node.bindMatrix);
+        skinned.boundingSphere = node.boundingSphere;
         copy = skinned;
       } else copy = new Mesh(node.geometry, material);
       copy.matrixAutoUpdate = false;

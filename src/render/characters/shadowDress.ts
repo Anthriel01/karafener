@@ -28,6 +28,7 @@ export function dressShadow(root: Object3D, rim: number): CharacterMaterials & {
     if (!(mesh instanceof SkinnedMesh)) continue;
     const shell = new SkinnedMesh(mesh.geometry, edge);
     shell.bind(mesh.skeleton, mesh.bindMatrix);
+    shell.boundingSphere = mesh.boundingSphere;
     shell.position.copy(mesh.position);
     shell.quaternion.copy(mesh.quaternion);
     shell.scale.copy(mesh.scale);

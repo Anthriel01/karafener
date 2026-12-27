@@ -1,5 +1,18 @@
 /** The named fittings of the built room (`rope/<id>`, `screen/<id>`, `bell/<id>`, ...), looked up once. */
-import type { Object3D } from 'three';
+import type { Object3D, Quaternion, Vector3 } from 'three';
+
+interface Rest {
+  readonly position: Vector3;
+  readonly quaternion: Quaternion;
+  readonly scale: Vector3;
+}
+
+/**
+ * Where the builder put a fitting. Effects move them and a retry keeps the built room, so the first
+ * sight is kept on the node itself and never read back from a moved one.
+ */
+export const restOf = (node: Object3D): Rest =>
+  (node.userData.kfRest ??= { position: node.position.clone(), quaternion: node.quaternion.clone(), scale: node.scale.clone() }) as Rest;
 
 export class Scenery {
   private root: Object3D | null = null;

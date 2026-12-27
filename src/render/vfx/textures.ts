@@ -1,5 +1,5 @@
 /** Small procedural textures for effects (soft glow): UI-like, not art. */
-import { CanvasTexture, SRGBColorSpace } from 'three';
+import { CanvasTexture, DataTexture, LinearFilter, RedFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType } from 'three';
 
 function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const element = document.createElement('canvas');
@@ -22,4 +22,29 @@ export function glowTexture(): CanvasTexture {
   glow = new CanvasTexture(element);
   glow.colorSpace = SRGBColorSpace;
   return glow;
+}
+
+const NOISE = 256;
+let lattice: DataTexture | null = null;
+
+/**
+ * The random lattice of a value noise, so that a full-screen shader reads it instead of hashing four
+ * corners per octave and pixel. Coordinates wrap at 256 and are signed: the middle of the screen is 0.
+ */
+export function noiseTexture(): DataTexture {
+  if (lattice) return lattice;
+  const data = new Uint8Array(NOISE * NOISE);
+  const signed = (i: number): number => (i < NOISE / 2 ? i : i - NOISE);
+  for (let y = 0; y < NOISE; y++) {
+    for (let x = 0; x < NOISE; x++) {
+      const h = Math.sin(signed(x) * 127.1 + signed(y) * 311.7) * 43758.5453;
+      data[y * NOISE + x] = Math.round((h - Math.floor(h)) * 255);
+    }
+  }
+  lattice = new DataTexture(data, NOISE, NOISE, RedFormat, UnsignedByteType);
+  lattice.wrapS = lattice.wrapT = RepeatWrapping;
+  lattice.magFilter = lattice.minFilter = LinearFilter;
+  lattice.unpackAlignment = 1;
+  lattice.needsUpdate = true;
+  return lattice;
 }

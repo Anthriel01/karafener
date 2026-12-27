@@ -10,7 +10,7 @@ import { heightAt } from '../../sim/world/terrain';
 import type { Puffs } from './puffs';
 import { Ribbon } from './ribbon';
 import { Ring, rings, type Ripples, type RingLook } from './rings';
-import type { Scenery } from './scenery';
+import { restOf, type Scenery } from './scenery';
 
 const HAMMERS = 3;
 const PULSES = 4;
@@ -167,7 +167,7 @@ export class Forge {
     if (!slot.node) {
       slot.node = scenery.get(`hammer/${id}`) ?? null;
       if (!slot.node) return;
-      slot.rest.copy(slot.node.quaternion);
+      slot.rest.copy(restOf(slot.node).quaternion);
     }
     const up = lift < 0.78 ? 1 - (1 - lift / 0.78) ** 2 : 1 - ((lift - 0.78) / 0.22) ** 2;
     this.tip.setFromAxisAngle(PITCH, -LIFT_RAD * Math.max(0, up));

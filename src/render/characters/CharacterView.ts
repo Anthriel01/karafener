@@ -92,7 +92,7 @@ export class CharacterView {
     if (spec.armScale) for (const side of ['l', 'r']) this.model.getObjectByName(`upperarm${side}`)!.scale.setScalar(spec.armScale);
     this.swipe = spec.blade ? new Swipe(spec.blade) : null;
     this.director = new AnimationDirector(sources.clips, sources.set);
-    if (spec.shadow === undefined) this.materials = dressCharacter(this.model, sources.patcher, spec.watchman);
+    if (spec.shadow === undefined) this.materials = dressCharacter(this.model, sources.patcher, spec.watchman, spec.edge);
     else {
       const dressed = dressShadow(this.model, spec.shadow);
       this.materials = dressed;
@@ -156,14 +156,22 @@ export class CharacterView {
       this.pole.apply(arms, this.bones, dtMs);
     }
     this.puppet?.apply(dtMs);
+    if (this.spec.sheathed) {
+      const action = input.action;
+      for (const { prop, until, thrown } of this.spec.sheathed) {
+        const out = action !== null && until.includes(action.id) && !(thrown && action.elapsedMs > action.durations.windup);
+        this.showProp(prop, out);
+      }
+    }
     this.tintRim?.(this.materials.flash.value);
   }
 
   /** Call after the view is placed and animated: sweeps the weapon trail through a melee strike. */
   trail(action: ActionView | null, shape: AttackShape['kind'] | null, dtMs: number): void {
     if (!this.swipe) return;
+    // A takedown goes straight in: an arc through the victim's chest would read as a slash.
     const striking =
-      action !== null && shape !== null && shape !== 'projectile' && action.durations.active < MAX_SWING_MS && inStrike(action);
+      action !== null && action.id !== 'takedown' && shape !== null && shape !== 'projectile' && action.durations.active < MAX_SWING_MS && inStrike(action);
     if (!striking && !this.swipe.mesh.visible) return;
     this.root.updateWorldMatrix(true, true);
     this.swipe.update(this.bone('handslotr'), striking, dtMs);
@@ -196,6 +204,7 @@ export class CharacterView {
       if (!(mesh instanceof SkinnedMesh)) continue;
       const shell = new SkinnedMesh(mesh.geometry, outlineMaterial);
       shell.bind(mesh.skeleton, mesh.bindMatrix);
+      shell.boundingSphere = mesh.boundingSphere;
       shell.position.copy(mesh.position);
       shell.quaternion.copy(mesh.quaternion);
       shell.scale.copy(mesh.scale);

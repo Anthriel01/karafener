@@ -83,6 +83,7 @@ export class AwarenessMarks {
       const uniforms = (mesh.material as ShaderMaterial).uniforms;
       uniforms.uAlerted!.value = alerted ? 1 : 0;
       uniforms.uFill!.value = Math.max(0.12, actor.suspicion);
+      uniforms.uAlpha!.value = 1;
     }
     for (; used < POOL; used++) this.meshes[used]!.visible = false;
   }

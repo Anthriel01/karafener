@@ -43,7 +43,12 @@ export class Phantoms {
   constructor(
     private readonly root: Group,
     private readonly create: (key: Phantom) => CharacterView,
-  ) {}
+  ) {
+    // Both stand by unseen from the first frame. Between them they wear every kind of character material
+    // that a room may lack at first, so nobody who appears in mid-fight stops the game to link shaders.
+    this.spawn('karakoncolos');
+    this.spawn('calinmis-golge');
+  }
 
   view(key: Phantom): CharacterView | undefined {
     return this.bodies.get(key)?.view;
@@ -70,11 +75,8 @@ export class Phantoms {
   }
 
   private place(key: Phantom, source: Source | null, world: WorldView, alpha: number, frameMs: number): void {
-    let body = this.bodies.get(key);
-    if (!body) {
-      if (!source) return;
-      body = this.spawn(key);
-    }
+    const body = this.bodies.get(key)!;
+    if (!source && !body.view.root.visible) return;
     body.solid += ((source ? 1 : 0) - body.solid) * (1 - Math.exp(-frameMs / 120));
     body.view.root.visible = body.solid > 0.03;
     // It sinks into the floor when the light takes it.
@@ -96,8 +98,9 @@ export class Phantoms {
     body.view.trail(body.motion.input.action, body.motion.input.attackShape, source.frozen ? 0 : frameMs);
   }
 
-  private spawn(key: Phantom): Body {
+  private spawn(key: Phantom): void {
     const view = this.create(key);
+    view.root.visible = false;
     view.showProp('bow', false);
     view.showProp('arrow', false);
     this.root.add(view.root);
@@ -124,7 +127,6 @@ export class Phantoms {
       },
     };
     this.bodies.set(key, body);
-    return body;
   }
 
   /** A new room: the old figures go with the old one. */

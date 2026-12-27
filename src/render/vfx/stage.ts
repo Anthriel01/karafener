@@ -18,6 +18,15 @@ const THREADS = 3;
 const SNAPS = 4;
 const SNAP_MS = 620;
 const PULL_MS = 1100;
+
+/** Drawn over whatever stands between it and the camera. */
+function onTop(ribbon: Ribbon): void {
+  (ribbon.mesh.material as ShaderMaterial).depthTest = false;
+  ribbon.mesh.renderOrder = 10;
+}
+const WISP_MS = 650;
+/** The echo the last scene leaves for the player to swallow (sim/bosses/mechanics/finale). */
+const OWN_SHADOW = 'finale:shadow';
 const THREAD = 0xd9d2c4;
 const PALE = 0xdfe6dd;
 const INK = 0x05090c;
@@ -35,14 +44,15 @@ uniform float uT;
 uniform float uAlpha;
 varying vec2 vAt;
 void main() {
-  vec2 p = vAt * vec2(2.4, 2.1);
-  float r = length(p * vec2(1.0, 0.72));
-  // Folds pushed out from where something presses through.
-  float wave = sin((r - uT * 2.6) * 11.0);
-  float body = (1.0 - smoothstep(0.55, 1.15, r)) * uAlpha;
-  float alpha = body * (0.35 + 0.4 * abs(wave));
+  float y = vAt.y * 2.0;
+  // Folds hanging from the rail (narrow above, wide below), pushed sideways from the middle.
+  float x = vAt.x * 2.0 / (1.0 - 0.3 * y);
+  float wave = sin(abs(x) * 13.0 - uT * 13.0 + y * 0.7);
+  float body = (1.0 - smoothstep(0.4, 0.85, abs(x))) * (1.0 - smoothstep(0.82, 1.0, abs(y))) * uAlpha;
+  // Mostly the dark between the folds: a bright crest would read as fire.
+  float alpha = body * smoothstep(0.1, 0.9, abs(wave)) * mix(0.82, 0.45, step(0.0, wave));
   if (alpha < 0.005) discard;
-  gl_FragColor = vec4(mix(vec3(0.02, 0.015, 0.012), vec3(0.93, 0.88, 0.76), step(0.0, wave)), alpha);
+  gl_FragColor = vec4(mix(vec3(0.07, 0.04, 0.025), vec3(0.68, 0.6, 0.46), smoothstep(-0.3, 0.3, wave)), alpha);
   #include <colorspace_fragment>
 }
 `;
@@ -51,7 +61,11 @@ export class ShadowStage {
   readonly root = new Group();
   private readonly stains = rings(STAINS, INK, 3);
   private readonly rims = rings(STAINS, PALE, 4);
-  private readonly strings = Array.from({ length: THREADS }, () => new Ribbon(14, THREAD));
+  private readonly strings = Array.from({ length: THREADS }, () => {
+    const ribbon = new Ribbon(14, THREAD);
+    onTop(ribbon);
+    return ribbon;
+  });
   private readonly snaps = Array.from({ length: SNAPS }, () => ({
     ribbon: new Ribbon(12, THREAD),
     from: new Vector3(),
@@ -60,12 +74,14 @@ export class ShadowStage {
     age: SNAP_MS,
   }));
   /** The player drawing their own shadow back in. */
-  private readonly pull = { ribbon: new Ribbon(20, INK, false), from: new Vector3(), age: PULL_MS };
+  private readonly pull = { ribbon: new Ribbon(20, INK, false), spine: new Ribbon(20, PALE), from: new Vector3(), age: PULL_MS };
   private readonly billowUniforms = { uT: { value: 0 }, uAlpha: { value: 0 } };
   private readonly billow: Mesh;
   private billowAge = 0;
   private billowLife = 0;
   private readonly look: RingLook = {};
+  private readonly draws = rings(3, PALE, 5);
+  private wispMs = 0;
   private nextSnap = 0;
   private time = 0;
 
@@ -86,8 +102,9 @@ export class ShadowStage {
     );
     this.billow.renderOrder = 9;
     this.billow.visible = false;
-    this.root.add(this.billow, this.pull.ribbon.mesh, ...this.strings.map((s) => s.mesh), ...this.snaps.map((s) => s.ribbon.mesh));
-    for (const r of [...this.stains, ...this.rims]) this.root.add(r.mesh);
+    for (const ribbon of [this.pull.ribbon, this.pull.spine]) onTop(ribbon);
+    this.root.add(this.billow, this.pull.ribbon.mesh, this.pull.spine.mesh, ...this.strings.map((s) => s.mesh), ...this.snaps.map((s) => s.ribbon.mesh));
+    for (const r of [...this.stains, ...this.rims, ...this.draws]) this.root.add(r.mesh);
   }
 
   handle(event: SimEvent, view: WorldView): void {
@@ -128,6 +145,9 @@ export class ShadowStage {
       this.pull.from.set(pos.x, y + 0.9, pos.z);
       this.pull.age = 0;
       this.smoke(view, pos, 8, 0x05090c, 1);
+      // It goes in: rings close on the one who swallowed it.
+      const at = view.player.pos;
+      for (let i = 0; i < 3; i++) this.ripples.spawn(at.x, view.player.height, at.z, 1.9, 0.35, 520, 0.9, PALE, 0.11, 0, 250 + i * 200);
     } else if (stage === 'lamp-out') {
       this.smoke(view, pos, 6, 0x8a989c, 2.3);
       this.ripples.spawn(pos.x, y, pos.z, 4, 0.3, 560, 0.85, PALE, 0.07, 20);
@@ -183,6 +203,8 @@ export class ShadowStage {
 
   update(view: WorldView, forward: Vector3, alpha: number, dtMs: number): void {
     this.time += dtMs / 1000;
+    this.wispMs -= dtMs;
+    this.summons(view);
     this.shades(view);
     this.puppet(view, forward, alpha);
     for (const item of this.snaps) {
@@ -208,7 +230,7 @@ export class ShadowStage {
     const pull = this.pull;
     pull.age += dtMs;
     const t = pull.age / PULL_MS;
-    pull.ribbon.mesh.visible = t < 1;
+    pull.ribbon.mesh.visible = pull.spine.mesh.visible = t < 1;
     if (t < 1) {
       this.to.set(view.player.pos.x, view.player.height + 0.7, view.player.pos.z);
       this.string(pull.ribbon, pull.from, this.to, 0.9 * (1 - t), 0);
@@ -216,7 +238,13 @@ export class ShadowStage {
       u.uHead.value = Math.min(1, t * 2);
       u.uTail.value = Math.max(0.15, 1.6 - t * 1.6);
       u.uAlpha.value = 0.95;
-      pull.ribbon.commit(0.55 * (1 - t * 0.6), forward, 0.5);
+      pull.ribbon.commit(0.75 * (1 - t * 0.6), forward, 0.5);
+      this.string(pull.spine, pull.from, this.to, 0.9 * (1 - t), 0);
+      const s = pull.spine.uniforms;
+      s.uHead.value = u.uHead.value;
+      s.uTail.value = u.uTail.value;
+      s.uAlpha.value = 0.9;
+      pull.spine.commit(0.09, forward, 0.3);
     }
   }
 
@@ -235,9 +263,28 @@ export class ShadowStage {
     });
   }
 
+  /** At the end the player's own shadow waits, with rings drawing in towards it: swallow this. */
+  private summons(view: WorldView): void {
+    const echo = view.echoes.find((c) => c.id === OWN_SHADOW);
+    if (!echo) {
+      for (const ring of this.draws) ring.hide();
+      return;
+    }
+    const y = heightAt(view.level, echo.pos);
+    this.draws.forEach((ring, i) => {
+      const t = (this.time * 0.75 + i / this.draws.length) % 1;
+      this.look.width = 0.09;
+      this.look.dashes = 0;
+      this.look.fill = 0;
+      ring.show(echo.pos.x, y, echo.pos.z, lerp(2.4, 0.5, t), 0.85 * t, this.look);
+    });
+  }
+
   /** Where a shade went out of the light it waits: a dark stain with a restless rim. */
   private shades(view: WorldView): void {
     let used = 0;
+    const wisp = this.wispMs <= 0;
+    if (wisp) this.wispMs = WISP_MS;
     for (const actor of view.actors) {
       const stain = this.stains[used];
       const rim = this.rims[used];
@@ -252,7 +299,8 @@ export class ShadowStage {
       this.look.gap = 0.55;
       this.look.turn = this.time * 0.09 + actor.id;
       this.look.fill = 0;
-      rim.show(actor.pos.x, actor.height, actor.pos.z, 0.68 + Math.sin(this.time * 2.4 + actor.id) * 0.06, 0.45, this.look);
+      rim.show(actor.pos.x, actor.height, actor.pos.z, 0.68 + Math.sin(this.time * 2.4 + actor.id) * 0.06, 0.72, this.look);
+      if (wisp) this.puffs.emit(actor.pos.x + Math.sin(this.time * 3 + actor.id) * 0.25, actor.height + 0.15, actor.pos.z, 0x8fa3a8, 0.5, 1100, 0, 0.55, 0, 0.45);
     }
     for (let i = used; i < STAINS; i++) {
       this.stains[i]!.hide();
@@ -282,9 +330,9 @@ export class ShadowStage {
       // A pulse runs from the lamp to the puppet.
       u.uHead.value = 1;
       u.uTail.value = 5;
-      u.uAlpha.value = 0.42 + 0.3 * Math.max(0, Math.sin(this.time * 4 - i));
+      u.uAlpha.value = 0.6 + 0.35 * Math.max(0, Math.sin(this.time * 4 - i));
       ribbon.mesh.visible = true;
-      ribbon.commit(0.05, forward, 0.1);
+      ribbon.commit(0.085, forward, 0.1);
     });
   }
 
@@ -292,21 +340,22 @@ export class ShadowStage {
     this.billowLife = 0;
     this.billow.visible = false;
     this.pull.age = PULL_MS;
-    this.pull.ribbon.mesh.visible = false;
+    this.pull.ribbon.mesh.visible = this.pull.spine.mesh.visible = false;
     for (const s of this.strings) s.mesh.visible = false;
     for (const s of this.snaps) {
       s.age = SNAP_MS;
       s.ribbon.mesh.visible = false;
     }
-    for (const r of [...this.stains, ...this.rims]) r.hide();
+    for (const r of [...this.stains, ...this.rims, ...this.draws]) r.hide();
   }
 
   dispose(): void {
     this.billow.geometry.dispose();
     (this.billow.material as ShaderMaterial).dispose();
     this.pull.ribbon.dispose();
+    this.pull.spine.dispose();
     for (const s of this.strings) s.dispose();
     for (const s of this.snaps) s.ribbon.dispose();
-    for (const r of [...this.stains, ...this.rims]) r.dispose();
+    for (const r of [...this.stains, ...this.rims, ...this.draws]) r.dispose();
   }
 }

@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector2 } from '
 import { angleDiff, DEG2RAD } from '../../core/angle';
 import { segmentRectEntry } from '../../core/geometry';
 import { lerp, type Rect, type Vec2 } from '../../core/math';
-import type { ContentIndex } from '../../sim/contracts/content';
+import type { ContentIndex, EnemyDef } from '../../sim/contracts/content';
 import type { ActorView, WorldView } from '../../sim/contracts/view';
 import type { GridUniforms } from '../light/lightGrid';
 import { DECAL_Y } from './ground';
@@ -87,11 +87,17 @@ interface Cone {
   material: ShaderMaterial;
   actorId: number;
   alpha: number;
+  /** Where the outline was last traced from; NaN when the walls or the watcher changed. */
+  x: number;
+  z: number;
+  facing: number;
 }
 
 export class VisionCones {
   private readonly cones: Cone[] = [];
   private readonly high: Rect[] = [];
+  /** The walls one cone can reach at all. */
+  private readonly near: Rect[] = [];
   private levelId = '';
   private readonly wanted: { actor: ActorView; d: number }[] = [];
   private readonly from: Vec2 = { x: 0, z: 0 };
@@ -133,7 +139,7 @@ export class VisionCones {
       mesh.frustumCulled = false;
       mesh.renderOrder = 2;
       mesh.visible = false;
-      this.cones.push({ mesh, positions, material, actorId: -1, alpha: 0 });
+      this.cones.push({ mesh, positions, material, actorId: -1, alpha: 0, x: NaN, z: NaN, facing: NaN });
     }
   }
 
@@ -142,11 +148,16 @@ export class VisionCones {
   }
 
   update(view: WorldView, alpha: number, dtMs: number): void {
-    if (view.level.id !== this.levelId) {
-      this.levelId = view.level.id;
+    // A shutter opening takes a wall away: count the blockers as well as the room.
+    const room = `${view.level.id}:${view.level.blockers.length}`;
+    if (room !== this.levelId) {
+      this.levelId = room;
       this.high.length = 0;
       for (const blocker of view.level.blockers) if (blocker.height === 'high') this.high.push(blocker.rect);
-      for (const cone of this.cones) cone.actorId = -1;
+      for (const cone of this.cones) {
+        cone.actorId = -1;
+        cone.x = NaN;
+      }
     }
     this.pick(view);
     for (const cone of this.cones) {
@@ -158,7 +169,10 @@ export class VisionCones {
       let cone = this.cones.find((c) => c.actorId === actor.id);
       if (!cone) {
         cone = this.cones.find((c) => c.actorId < 0);
-        if (cone) cone.actorId = actor.id;
+        if (cone) {
+          cone.actorId = actor.id;
+          cone.x = NaN;
+        }
       }
       if (cone) this.shape(cone, actor, view.player.pos, alpha);
     }
@@ -180,15 +194,25 @@ export class VisionCones {
     if (this.wanted.length > POOL) this.wanted.length = POOL;
   }
 
-  private shape(cone: Cone, actor: ActorView, hero: Readonly<Vec2>, alpha: number): void {
-    const vision = this.content.actorDef(actor.defId).vision;
-    const half = (Math.max(vision.peripheralDeg, vision.focusDeg) * DEG2RAD) / 2;
-    const x = lerp(actor.prevPos.x, actor.pos.x, alpha);
-    const z = lerp(actor.prevPos.z, actor.pos.z, alpha);
+  /** Walks the far edge ray by ray and stops each at the first wall. */
+  private trace(cone: Cone, actor: ActorView, x: number, z: number, half: number, vision: EnemyDef['vision']): void {
+    cone.x = x;
+    cone.z = z;
+    cone.facing = actor.facing;
     const y = actor.height + DECAL_Y - 0.01;
     this.from.x = x;
     this.from.z = z;
-    cone.positions.set([x, y, z], 0);
+    const reach = Math.max(vision.focusRange, vision.peripheralRange);
+    this.near.length = 0;
+    for (const rect of this.high) {
+      const dx = Math.max(rect.x - x, 0, x - rect.x - rect.w);
+      const dz = Math.max(rect.z - z, 0, z - rect.z - rect.d);
+      if (dx * dx + dz * dz <= reach * reach) this.near.push(rect);
+    }
+    const { positions } = cone;
+    positions[0] = x;
+    positions[1] = y;
+    positions[2] = z;
     for (let i = 0; i <= RAYS; i++) {
       const rel = -half + (2 * half * i) / RAYS;
       const range = Math.abs(rel) <= (vision.focusDeg * DEG2RAD) / 2 ? vision.focusRange : vision.peripheralRange;
@@ -197,15 +221,27 @@ export class VisionCones {
       this.to.x = x + dx * range;
       this.to.z = z + dz * range;
       let hit = 1;
-      for (const rect of this.high) {
+      for (const rect of this.near) {
         const entry = segmentRectEntry(this.from, this.to, rect);
         if (entry !== null && entry < hit) hit = entry;
       }
       const length = range * hit;
-      cone.positions.set([x + dx * length, y, z + dz * length], (i + 1) * 3);
+      const at = (i + 1) * 3;
+      positions[at] = x + dx * length;
+      positions[at + 1] = y;
+      positions[at + 2] = z + dz * length;
     }
     const attributes = cone.mesh.geometry.attributes;
     attributes.position!.needsUpdate = true;
+  }
+
+  private shape(cone: Cone, actor: ActorView, hero: Readonly<Vec2>, alpha: number): void {
+    const vision = this.content.actorDef(actor.defId).vision;
+    const half = (Math.max(vision.peripheralDeg, vision.focusDeg) * DEG2RAD) / 2;
+    const x = lerp(actor.prevPos.x, actor.pos.x, alpha);
+    const z = lerp(actor.prevPos.z, actor.pos.z, alpha);
+    // A watcher standing still keeps its outline.
+    if (cone.x !== x || cone.z !== z || cone.facing !== actor.facing) this.trace(cone, actor, x, z, half, vision);
     const u = cone.material.uniforms;
     (u.uEye!.value as Vector2).set(x, z);
     u.uFacing!.value = actor.facing;

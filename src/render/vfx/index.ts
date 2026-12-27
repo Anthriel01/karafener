@@ -1,5 +1,5 @@
 /** All world feedback, pooled: nothing is created while playing. */
-import { Group, Vector3, type Object3D } from 'three';
+import { Group, Vector3, type Mesh, type Object3D, type ShaderMaterial } from 'three';
 import type { ContentIndex } from '../../sim/contracts/content';
 import type { SimEvent } from '../../sim/contracts/events';
 import type { WorldView } from '../../sim/contracts/view';
@@ -15,6 +15,7 @@ import { Curfew } from './curfew';
 import { Deflects } from './deflect';
 import type { Figures } from './figures';
 import { Forge } from './forge';
+import { Gates } from './gate';
 import { Puffs } from './puffs';
 import { Ripples } from './rings';
 import { RopeLamps } from './rope';
@@ -34,6 +35,9 @@ import { Shades } from './shades';
 import { StaffRings } from './staffRing';
 import { ShadowStage } from './stage';
 import { Cold } from './zemheri';
+
+/** How long the indicators take to leave when the last scene starts. */
+const BARE_MS = 400;
 
 export interface VfxFrame {
   view: WorldView;
@@ -78,6 +82,7 @@ export class Vfx {
   private readonly bells = new Bells(this.ripples, this.puffs);
   private readonly cold = new Cold(this.ripples, this.puffs);
   private readonly shadowStage = new ShadowStage(this.ripples, this.puffs);
+  private readonly gates = new Gates(this.ripples, this.puffs);
   private readonly canci: BellMasterTells;
   /** Arm's reach of the lantern law, metres. */
   private readonly safeM: number;
@@ -87,6 +92,11 @@ export class Vfx {
   private readonly pyre = new Vector3();
   private finaleMs = Infinity;
   private pulls = 0;
+  /** Cones, attack shapes, marks, threat and noise lines: what the last scene is played without. */
+  private readonly indicators: readonly Mesh[];
+  /** Since the boss knelt; null while the night is still being played. */
+  private bareMs: number | null = null;
+  private bareTick = 0;
 
   constructor(content: ContentIndex, grid: GridUniforms, arrowModel: Object3D, lanternProp: Object3D, _assets: CharacterAssets) {
     this.cones = new VisionCones(content, grid);
@@ -125,6 +135,14 @@ export class Vfx {
       this.shadowStage.root,
       this.cold.root,
     );
+    this.indicators = [
+      this.detection.ribbon.mesh,
+      ...this.marks.meshes,
+      ...this.cones.meshes,
+      ...this.telegraphs.meshes,
+      ...this.noise.meshes.map((n) => n.mesh),
+      ...this.staff.meshes.map((r) => r.mesh),
+    ];
   }
 
   setReducedFlashes(reduced: boolean): void {
@@ -145,6 +163,11 @@ export class Vfx {
       this.cold.handle(event, view);
       this.canci.handle(event, view);
       this.shadowStage.handle(event, view);
+      this.gates.handle(event, view);
+      if (event.type === 'boss:finale' && event.stage === 'kneel') {
+        this.bareMs = 0;
+        this.bareTick = view.tick;
+      }
       if (event.type === 'lamp:cut') this.ropes.cut(event.lampId, view, this.scenery);
       else if (event.type === 'screen:torn') this.cloth.torn(event.screenId, view, this.scenery);
       else if (event.type === 'armour:deflect') this.deflects.burst(event.actorId, view);
@@ -207,8 +230,23 @@ export class Vfx {
     this.cold.update(view, feet, alpha, dtMs);
     this.canci.update(view, feet, alpha, dtMs);
     this.shadowStage.update(view, forward, alpha, dtMs);
+    this.gates.update(view, this.scenery, dtMs);
     this.ripples.update(dtMs);
     this.finale(dtMs);
+    // The same room played again keeps this object: an earlier tick means a new night.
+    if (view.tick < this.bareTick) this.bareMs = null;
+    this.strip(dtMs);
+  }
+
+  /** Only the lamps, the shadow and the breath ring stay. Runs last: each indicator has just set its own alpha. */
+  private strip(dtMs: number): void {
+    if (this.bareMs === null) return;
+    this.bareMs += dtMs;
+    const keep = 1 - this.bareMs / BARE_MS;
+    for (const mesh of this.indicators) {
+      if (keep <= 0) mesh.visible = false;
+      else if (mesh.visible) (mesh.material as ShaderMaterial).uniforms.uAlpha!.value *= keep;
+    }
   }
 
   /** Given away by a shadow on cloth: the "why" line goes to the shadow, not to the feet. */
@@ -233,6 +271,7 @@ export class Vfx {
 
   clear(): void {
     this.finaleMs = Infinity;
+    this.bareMs = null;
     this.noise.clear();
     this.staff.clear();
     this.telegraphs.clear();
@@ -251,6 +290,7 @@ export class Vfx {
     this.cold.clear();
     this.canci.clear();
     this.shadowStage.clear();
+    this.gates.clear();
   }
 
   dispose(): void {

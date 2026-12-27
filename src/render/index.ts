@@ -18,19 +18,25 @@ import { createLanternProp } from './characters/lantern';
 import type { BuildEnvironment, EnvironmentView } from './contracts';
 import { Atmosphere, NIGHT } from './light/atmosphere';
 import { DeathVeil } from './light/deathVeil';
+import { QualityLadder, type Quality } from './light/quality';
+import { Resolve } from './light/resolve';
+import { ProgramSettler } from './light/programs';
+import { ShadowChanges } from './light/shadowChanges';
 import { LightGrid } from './light/lightGrid';
 import { createPatcher } from './light/patcher';
+import { skipHiddenMatrices } from './matrices';
 import { createPlaceholderEnvironment } from './placeholders';
-import { Vfx } from './vfx';
+import { Vfx, type VfxFrame } from './vfx';
 
 export interface RenderOptions {
   screenShake: boolean;
   reduceFlashes: boolean;
+  quality?: Quality;
 }
 
 export interface GameRenderer {
   /** Player settings; takes effect at once. */
-  setOptions?(options: RenderOptions): void;
+  setOptions?(options: Partial<RenderOptions>): void;
   /** The death moment: lights go out, `progress` 0..1, the one on `killer` stays; 0 restores. */
   setDeathFade?(progress: number, killer: Readonly<Vec2> | null): void;
   /** Draws one frame; `alpha` interpolates between prevPos and pos. */
@@ -50,12 +56,24 @@ const environmentModules = import.meta.glob<{ buildEnvironment: BuildEnvironment
 const sets = new Map([playerSet, guardSet, arbaletciSet, kandilciSet].map((set) => [set.id, set]));
 
 export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex): GameRenderer {
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   gl.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   gl.shadowMap.enabled = true;
+  gl.shadowMap.autoUpdate = false;
   gl.shadowMap.type = THREE.PCFShadowMap;
 
+  const resolve = new Resolve();
+  const quality = new QualityLadder();
+  // The canvas shrinks with it, which costs one frame of some 55 ms. A canvas kept at full size would cost
+  // the slow machine 2 ms of every frame instead (measured), and it is slow machines that step down.
+  const applyScale = () => {
+    gl.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * quality.scale);
+    resolve.resize(canvas.width, canvas.height);
+  };
+  const shadows = new ShadowChanges();
+  gl.info.autoReset = false;
   const scene = new THREE.Scene();
+  skipHiddenMatrices(scene);
   scene.background = NIGHT;
   const atmosphere = new Atmosphere();
   scene.add(atmosphere.root);
@@ -83,6 +101,7 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
   let level: LevelDef | null = null;
   let floorHeight = 0;
   let needsCompile = false;
+  const settler = new ProgramSettler(gl);
   const options: RenderOptions = { screenShake: true, reduceFlashes: false };
   const applyOptions = (): void => {
     if (characters) characters.flashScale = options.reduceFlashes ? 0.3 : 1;
@@ -91,6 +110,8 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
   let disposed = false;
   const feet = new THREE.Vector3();
   const lantern = new THREE.Vector3();
+  const noLamps = new Map<string, THREE.Object3D>();
+  let effects: VfxFrame | undefined;
 
   loadCharacterAssets()
     .then((loaded) => {
@@ -104,7 +125,24 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
     needsCompile = true;
   };
 
+  /**
+   * Compiled shaders outlive the materials of one try: otherwise every restart links them all again.
+   * Only three's own kinds, whose key is the same next time; a ShaderMaterial's key (it starts with a
+   * number) dies with its last user, so those are kept by `firstVfx`.
+   */
+  const kept = new WeakSet<object>();
+  /** Never shown again: it only keeps the effects' shaders alive for the next ones. */
+  let firstVfx: Vfx | null = null;
+  const keepPrograms = (): void => {
+    for (const program of gl.info.programs ?? []) {
+      if (kept.has(program) || /^\d/.test(program.cacheKey)) continue;
+      kept.add(program);
+      program.usedTimes++;
+    }
+  };
+
   const dropEnvironment = (): void => {
+    keepPrograms();
     environment?.dispose();
     environment?.root.removeFromParent();
     environment = null;
@@ -143,12 +181,19 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
   };
 
   const clearActors = (): void => {
+    keepPrograms();
+    // Nobody else frees the bone textures. Before `dispose` takes the bodies off the root.
+    characters?.root.traverse((node) => {
+      if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose();
+    });
     characters?.dispose();
     if (vfx) {
       vfx.root.removeFromParent();
-      vfx.dispose();
+      if (firstVfx) vfx.dispose();
+      else firstVfx = vfx;
     }
     characters = null;
+    effects = undefined;
     vfx = null;
   };
 
@@ -177,44 +222,61 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
     if (exit) camera.glideFrom({ x: exit.x + exit.w / 2, z: exit.z + exit.d / 2 }, player.height);
   };
 
+  scene.onBeforeRender = () => {
+    if (characters && shadows.changed(characters.root)) gl.shadowMap.needsUpdate = true;
+  };
+
   const renderer: GameRenderer = {
     setDeathFade(progress, killer) {
       deathFade = progress;
       deathKiller = killer;
     },
     setOptions(next) {
+      if (next.quality && quality.set(next.quality)) applyScale();
       Object.assign(options, next);
       applyOptions();
     },
     render(view, alpha, frameMs) {
-      const started = performance.now();
+      const started = import.meta.env.DEV ? performance.now() : 0;
       const dtMs = Math.min(100, Math.max(0, frameMs));
-      if (view.level !== level) {
+      // A run's own copy of a room looks like the room.
+      const room = view.level.room ?? view.level;
+      if (room !== level) {
         clearActors();
         grid.reset();
         camera.snap();
-        buildLevel(view.level);
-      }
+        quality.reset();
+        buildLevel(room);
+      } else if (environment && characters && !needsCompile && quality.sample(frameMs)) applyScale();
       spawn();
       const player = view.player;
       floorHeight = player.height;
       feet.set(lerp(player.prevPos.x, player.pos.x, alpha), player.height, lerp(player.prevPos.z, player.pos.z, alpha));
       introduce(view);
       camera.follow(feet, player.aim, player.height, dtMs);
-      atmosphere.update(view, camera.centre, dtMs);
+      if (atmosphere.update(view, camera.centre, dtMs)) gl.shadowMap.needsUpdate = true;
       grid.update(view.light, dtMs);
       environment?.update(view, dtMs);
       if (characters && vfx) {
         characters.update(view, alpha, dtMs);
         characters.flamePosition(lantern);
-        vfx.update({ view, alpha, dtMs, feet, lantern, forward: camera.forward, scenery: environment?.root ?? null, figures: characters });
+        effects ??= { view, alpha, dtMs, feet, lantern, forward: camera.forward, scenery: null, figures: characters };
+        effects.view = view;
+        effects.alpha = alpha;
+        effects.dtMs = dtMs;
+        effects.scenery = environment?.root ?? null;
+        vfx.update(effects);
       }
       if (needsCompile) {
         needsCompile = false;
-        gl.compile(scene, camera.camera);
+        resolve.compile(gl, scene, camera.camera);
+        settler.start();
+        gl.shadowMap.needsUpdate = true;
       }
+      settler.step();
       veil.update(view, camera.camera, pitch, deathFade, deathKiller);
-      gl.render(scene, camera.camera);
+      gl.info.reset();
+      resolve.render(gl, scene, camera.camera);
       if (import.meta.env.DEV) {
         const { calls, triangles } = gl.info.render;
         canvas.dataset.stats = `${calls} ${triangles} ${(performance.now() - started).toFixed(2)}`;
@@ -223,7 +285,7 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
     handleEvents(events, view) {
       stageLight(events, view);
       characters?.handleEvents(events, view);
-      vfx?.handleEvents(events, view, environment?.lampAnchors ?? new Map());
+      vfx?.handleEvents(events, view, environment?.lampAnchors ?? noLamps);
       if (!options.screenShake) return;
       for (const event of events) {
         if (event.type === 'hit') {
@@ -241,7 +303,9 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
       );
     },
     resize(width, height) {
+      quality.reset();
       gl.setSize(width, height, false);
+      resolve.resize(canvas.width, canvas.height);
       camera.resize(width, height);
     },
     reset() {
@@ -257,9 +321,12 @@ export function createRenderer(canvas: HTMLCanvasElement, content: ContentIndex)
       window.removeEventListener('pointerdown', skipIntro);
       veil.dispose();
       clearActors();
+      firstVfx?.dispose();
       environment?.dispose();
       atmosphere.dispose();
+      patcher.dispose();
       grid.dispose();
+      resolve.dispose();
       gl.dispose();
     },
   };

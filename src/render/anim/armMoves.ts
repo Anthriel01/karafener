@@ -27,6 +27,10 @@ export interface ArmMove {
   shake?: number;
   /** Hearing someone out: the free hand cups the ear, the head tips this far and hunts about. */
   cup?: number;
+  /** What the other arm holds meanwhile, when this one works alone. */
+  off?: Hold;
+  /** The working (left) arm drawn out this much longer, so it clears a big hood. */
+  stretch?: number;
 }
 
 /** An arm held out while standing and walking. */
@@ -56,7 +60,28 @@ const sweep = (second: number, high = 0): ArmMove => ({
 
 export type MoveSet = Readonly<Record<string, ArmMove>>;
 
+/** The pole stood upright at his side while the free hand throws. */
+const PARKED: Hold = { grip: [-0.56, 0.88, 0.16], dir: [-0.14, 0.98, 0.1] };
+
 const kandilci: MoveSet = {
+  // The lantern goes over the shoulder, the arm wide of the hood: the whole body arches back.
+  'kandilci-lantern': {
+    wound: key([-0.86, 2.2, -0.12], -0.8, 1.5, 0.7, -0.3, -0.15),
+    hit: key([-0.66, 2.0, 0.5], 0, 0.6, -0.1, 0.06),
+    follow: key([-0.34, 0.8, 0.6], 0, -0.3, -0.5, 0.3),
+    left: 'only',
+    off: PARKED,
+    stretch: 1.8,
+  },
+  // The oil is slung from the knee: the hand far out and low behind, then skimmed round in front.
+  'kandilci-oil': {
+    wound: key([-0.96, 0.6, -0.28], -1.2, -0.3, 0.85, 0.34, -0.3),
+    hit: key([-0.6, 0.55, 0.62], -0.3, -0.1, -0.15, 0.36),
+    follow: key([0.0, 0.92, 0.66], 0.8, 0.3, -0.75, 0.22),
+    left: 'only',
+    off: PARKED,
+    stretch: 1.35,
+  },
   'kandilci-sweep': sweep(-0.34),
   // Wrapped across the body to the other side: a backhand, so it can be told from the sweep.
   'kandilci-whip-lead': {
@@ -190,13 +215,15 @@ const cirak: MoveSet = {
 
 const fenerci: MoveSet = {
   // The lantern lifted to the dead lamp.
-  relight: still(key([-0.64, 1.56, 0.36], 0, 1.2, 0, -0.12), { left: 'only' }),
+  relight: still(key([-0.7, 1.6, 0.52], 0, 1.2, 0, -0.12), { left: 'only' }),
 };
 
 export const MOVE_SETS = { kandilci, canci, hayali, cirak, fenerci, zirhli, beast } as const;
 
 export const CARRIES = {
-  lamp: { left: { grip: [0.4, 1.02, 0.54], dir: [0, 1, 0.1] }, swing: 0.04 },
+  // The effects layer hangs the lantern 0.72 m out from the body along the line to this hand: the hand
+  // has to be out there for the lantern to be in it.
+  lamp: { left: { grip: [0.84, 1.3, 0.34], dir: [0.1, 1, 0] }, swing: 0.02 },
   // Held high and wide: the hands and rods are what show over his curtain.
   rods: {
     right: { grip: [-0.76, 1.52, 0.34], dir: [-0.16, 0.95, 0.27] },

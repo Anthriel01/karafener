@@ -10,6 +10,7 @@ import {
   MeshBasicMaterial,
   SkinnedMesh,
   Vector2,
+  Vector4,
   type BufferGeometry,
   type Object3D,
   type WebGLRenderer,
@@ -21,6 +22,8 @@ import type { WorldView } from '../../sim/contracts/view';
 import { ClipLibrary, readRig } from '../anim/clips';
 import { createPose } from '../anim/pose';
 import { createGhost, type Ghost } from '../characters/ghosts';
+
+const viewport = new Vector4();
 
 export interface ShadeFrame {
   x: number;
@@ -166,7 +169,11 @@ export class Shades {
       // The bow, the arrow and the blade are not part of the figure.
       else if (node instanceof Mesh) node.visible = false;
     });
-    const measure = (renderer: WebGLRenderer) => void renderer.getDrawingBufferSize(this.half.value).multiplyScalar(0.5);
+    const measure = (renderer: WebGLRenderer) => {
+      // What is drawn into: smaller than the canvas while the quality is stepped down.
+      renderer.getCurrentViewport(viewport);
+      this.half.value.set(viewport.z / 2, viewport.w / 2);
+    };
     for (const mesh of meshes) {
       mesh.material = layers[0]!.material;
       mesh.renderOrder = ORDER;

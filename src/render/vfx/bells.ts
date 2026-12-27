@@ -9,7 +9,7 @@ import type { WorldView } from '../../sim/contracts/view';
 import { heightAt } from '../../sim/world/terrain';
 import type { Puffs } from './puffs';
 import { rings, type Ripples, type RingLook } from './rings';
-import type { Scenery } from './scenery';
+import { restOf, type Scenery } from './scenery';
 
 const BELLS = 6;
 const RINGERS = 3;
@@ -133,11 +133,11 @@ export class Bells {
       const node = scenery.get(`bell/${bell.id}`);
       if (node) {
         slot.node = node;
-        slot.rest.copy(node.quaternion);
-        slot.home.copy(node.position);
+        slot.rest.copy(restOf(node).quaternion);
+        slot.home.copy(restOf(node).position);
         const mesh = node as unknown as { geometry?: { boundingBox: { max: { y: number } } | null; computeBoundingBox(): void } };
         mesh.geometry?.computeBoundingBox();
-        slot.hang = (mesh.geometry?.boundingBox?.max.y ?? 1.9) * node.scale.y;
+        slot.hang = (mesh.geometry?.boundingBox?.max.y ?? 1.9) * restOf(node).scale.y;
       }
     }
     slot.age += dtMs;

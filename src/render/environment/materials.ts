@@ -6,19 +6,25 @@ import { manifest, type AssetKey } from '../../content/environment/manifest';
 export function materials(patcher: LightMaterialPatcher, cobbles: T.Texture, leaves: T.Texture, brine: T.Texture | null, gateX: number) {
   const time = { value: 0 };
   const focus = { value: new T.Vector3() };
-  const cache = new Map<string, T.MeshStandardMaterial>();
-  const get = (key: AssetKey, line?: string) => {
+  const cache = new Map<string, T.MeshLambertMaterial>();
+  /**
+   * `single`: for a plain mesh. A material on both plain and instanced meshes makes three look its
+   * program up again at every switch, every frame.
+   */
+  const get = (key: AssetKey, line?: string, single = false) => {
     const { surface } = manifest[key];
     const glass = key === 'lampGlass' || key === 'lanternGlass';
     const salt = key === 'floor/salt' || key === 'floor/crust';
     const wet = surface === 'floor' && key !== 'floor/wood' && key !== 'sea';
     const cargo = ['box', 'stack', 'bale', 'weighing', 'jar', 'cauldron', 'tun', 'cart', 'cask', 'sack'].includes(key);
     const special = key === 'stairs' || key === 'runner' || key === 'scroll' || key === 'sea' || key === 'window' || key === 'pipe' || key === 'vine';
-    const id = glass ? 'glass/' + line : salt ? 'salt' : cargo ? 'cargo' : special ? key : wet ? 'cobbles' : surface;
+    const id = (single ? 'single/' : '') + (glass ? 'glass/' + line : salt ? 'salt' : cargo ? 'cargo' : special ? key : wet ? 'cobbles' : surface);
     const cached = cache.get(id);
     if (cached) return cached;
-    const m = new T.MeshStandardMaterial({ vertexColors: key !== 'window' && key !== 'sea',
-      map: salt ? brine : wet ? cobbles : null, roughness: salt ? 0.98 : wet ? 0.71 : 0.93 });
+    const m = new T.MeshLambertMaterial({
+      vertexColors: key !== 'window' && key !== 'sea',
+      map: salt ? brine : wet ? cobbles : null,
+    });
     if (cargo) m.color.setRGB(0.54, 0.79, 0.96);
     if (key === 'scroll') {
       m.emissive.setHex(0xb3e2f2);
@@ -45,8 +51,6 @@ export function materials(patcher: LightMaterialPatcher, cobbles: T.Texture, lea
       m.color.setHex(0x392b18);
     }
     if (key === 'pipe') {
-      m.roughness = 0.75;
-      m.metalness = 0.18;
       m.color.setRGB(0.22, 0.69, 0.94);
     }
     patcher.patch(m, surface);

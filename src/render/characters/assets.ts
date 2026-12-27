@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CHARACTER_MODELS } from '../../content/animsets/data/models';
 import { ClipLibrary, readRig } from '../anim/clips';
+import { mergeParts } from './mergeParts';
 
 export interface CharacterAssets {
   readonly models: ReadonlyMap<string, Group>;
@@ -19,6 +20,7 @@ export async function loadCharacterAssets(): Promise<CharacterAssets> {
   const [anims, lantern, ...models] = await Promise.all(
     ['anims', 'lantern', ...files].map((file) => loader.loadAsync(url(file))),
   );
+  for (const model of models) mergeParts(model.scene);
   return {
     clips: new ClipLibrary(readRig(anims!.scene), anims!.animations),
     lantern: lantern!.scene,
